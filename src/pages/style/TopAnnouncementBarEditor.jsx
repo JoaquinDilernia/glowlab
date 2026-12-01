@@ -26,6 +26,7 @@ const MODES = [
 const PLACEMENTS = [
   ['top', 'Arriba de todo', 'Primera, encima de la barra de cuotas'],
   ['above-logo', 'Arriba del logo', 'Debajo de los avisos de la plantilla'],
+  ['between-logo-menu', 'Entre el logo y el menú', 'En celular, debajo del logo'],
   ['below-header', 'Debajo del menú', 'En celular, debajo del logo'],
 ];
 
@@ -102,6 +103,7 @@ export default function TopAnnouncementBarEditor({ value, onChange, storeName = 
             <span className="cd-mock-logo">{storeName.toLowerCase()}.</span>
             <span className="cd-mock-icons"><i /><i /></span>
           </div>
+          {c.placement === 'between-logo-menu' && bar}
           {!mobile && <div className="se-mock-nav"><span>Categorías</span><span>Sillas</span><span>Muebles</span><span>Iluminación</span><span>Deco</span><span>SALE</span></div>}
           {c.placement === 'below-header' && bar}
           <div className="cd-mock-body"><div /><div /><div /></div>

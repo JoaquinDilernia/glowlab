@@ -35,6 +35,7 @@ test("migra la config vieja sin perder nada", () => {
 test("insertMode viejo y bordes apagados", () => {
   assert.equal(ta.normalize({ insertMode: "before-header" }).placement, "top");
   assert.equal(ta.normalize({ insertMode: "auto" }).placement, "below-header");
+  assert.equal(ta.normalize({ version: 2, placement: "between-logo-menu" }).placement, "between-logo-menu");
   assert.equal(ta.normalize({ borderEnabled: false, borderBottom: true }).borderBottom, false);
   assert.equal(ta.normalize({ fontFamily: "system-ui" }).font, "inherit");
 });

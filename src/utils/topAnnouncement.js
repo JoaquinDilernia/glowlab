@@ -47,7 +47,7 @@ export function normalizeTopBar(raw) {
     font = !v2 && m && FONTS.includes(m[1]) ? m[1] : 'inherit';
   }
   let placement = c.placement;
-  if (!['below-header', 'above-logo', 'top'].includes(placement)) {
+  if (!['below-header', 'above-logo', 'between-logo-menu', 'top'].includes(placement)) {
     placement = !v2 && (c.insertMode === 'before-header' || c.insertMode === 'inside-header-top') ? 'top' : 'below-header';
   }
   const legacyOff = !v2 && c.borderEnabled === false;

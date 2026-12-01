@@ -12,12 +12,15 @@
 //   "below-header": ultima dentro de .js-head-main (abajo del menu en compu,
 //                   abajo del logo en celu). Queda fija con el header.
 //   "above-logo":   justo arriba de .js-head-main.
+//   "between-logo-menu": dentro de .js-head-main, entre la fila del logo
+//                   (.head-row) y el menu (.nav-desktop-container). En celu
+//                   queda abajo del logo (el menu de compu esta oculto).
 //   "top":          primera de todo (despues de la Cuenta Regresiva si esta).
 // Fuera de Ipanema cae antes/despues del primer <header>.
 
 const MAX_MESSAGES = 12;
 const FONTS = ["inherit", "Poppins", "Montserrat", "Inter", "Oswald", "Bebas Neue", "Playfair Display", "Lato", "Roboto"];
-const PLACEMENTS = ["below-header", "above-logo", "top"];
+const PLACEMENTS = ["below-header", "above-logo", "between-logo-menu", "top"];
 const MODES = ["static", "rotate", "marquee"];
 const SEPARATORS = ["|", "•", "·", "—", "/", ""];
 const ALIGNS = ["left", "center", "right"];
@@ -352,6 +355,14 @@ function storefrontAnnouncement(C) {
       inSticky = true;
     } else if (C.placement === "above-logo" && head && head.parentNode) {
       head.parentNode.insertBefore(bar, head);
+      inSticky = !!(w && w.contains(bar));
+    } else if (C.placement === "between-logo-menu" && head) {
+      var nav = null;
+      for (var k = 0; k < head.children.length; k++) {
+        if (head.children[k].classList.contains("nav-desktop-container")) { nav = head.children[k]; break; }
+      }
+      if (nav) head.insertBefore(bar, nav);
+      else head.appendChild(bar); // sin menu de compu: abajo del logo
       inSticky = !!(w && w.contains(bar));
     } else if (C.placement === "below-header" && head) {
       head.appendChild(bar);

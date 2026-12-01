@@ -69,6 +69,8 @@
 .se-pi-top b { top: 6px; }
 .se-pi-above-logo b { top: 0; }
 .se-pi-above-logo i { top: 6px; }
+.se-pi-between-logo-menu b { top: 0; }
+.se-pi-between-logo-menu i { top: 12px; }
 .se-pi-below-header b { top: 0; }
 .se-pi-below-header i { top: 18px; }
 
