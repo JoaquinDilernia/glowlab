@@ -176,6 +176,7 @@ export default function VariantGroupsConfig() {
   const [includedNewGroupProducts, setIncludedNewGroupProducts] = useState({}); // { [groupKey]: Set(productId) }
   const [includedAdditions, setIncludedAdditions] = useState({}); // { [groupKey]: Set(productId) }
   const [includedRemovals, setIncludedRemovals] = useState({}); // { [groupKey]: Set(productId) }
+  const [includedRestores, setIncludedRestores] = useState({}); // { [groupKey]: Set(productId) } excluidos a devolver
   const [groupTitleEdits, setGroupTitleEdits] = useState({}); // { [groupKey]: title }
   const [ungroupedAssignment, setUngroupedAssignment] = useState({}); // { [productId]: groupKey }
 
@@ -199,6 +200,7 @@ export default function VariantGroupsConfig() {
       setIncludedRemovals(
         Object.fromEntries(res.removedFromCatalog.map(g => [g.groupKey, new Set(g.products.map(p => String(p.productId)))]))
       );
+      setIncludedRestores({});
       setGroupTitleEdits(Object.fromEntries(res.newGroups.map(g => [g.groupKey, g.title])));
       setUngroupedAssignment({});
       toast.success(`Escaneo listo: ${res.newGroups.length} grupos nuevos, ${res.groupsWithAdditions.length} con novedades`);
@@ -267,6 +269,23 @@ export default function VariantGroupsConfig() {
       ];
     }
 
+    // productos que se habian quitado de un grupo y se devuelven
+    const restoredIds = new Set();
+    for (const g of proposal.excludedFromGroups || []) {
+      const existing = byKey.get(g.groupKey);
+      if (!existing) continue;
+      const toRestore = includedRestores[g.groupKey] || new Set();
+      for (const p of g.products) {
+        const id = String(p.productId);
+        if (!toRestore.has(id)) continue;
+        if (!existing.products.some(x => String(x.productId) === id)) {
+          existing.products.push({ productId: p.productId, sku: p.sku, name: p.name, image: p.image, url: p.url });
+        }
+        existing.excludedProductIds = existing.excludedProductIds.filter(x => String(x) !== id);
+        restoredIds.add(id);
+      }
+    }
+
     // productos que ya no estan en el catalogo
     for (const g of proposal.removedFromCatalog) {
       const existing = byKey.get(g.groupKey);
@@ -297,7 +316,7 @@ export default function VariantGroupsConfig() {
       }
     }
     const finalUngrouped = [
-      ...proposal.ungrouped.filter(p => !successfullyAssignedIds.has(String(p.productId))),
+      ...proposal.ungrouped.filter(p => !successfullyAssignedIds.has(String(p.productId)) && !restoredIds.has(String(p.productId))),
       ...orphans.map(p => ({ ...p, reason: 'single_product' })),
     ];
 
@@ -619,6 +638,33 @@ export default function VariantGroupsConfig() {
               </div>
             ))}
             </Collapsible>
+
+            {(proposal.excludedFromGroups || []).length > 0 && (
+              <Collapsible sub title="Quitados de un grupo" meta={String(proposal.excludedFromGroups.length)}>
+              <p className="vg-hint">Productos que en algún momento se sacaron de su grupo (o no se tildaron al sumarlos). Tildalos para devolverlos.</p>
+              {proposal.excludedFromGroups.map(g => (
+                <div key={g.groupKey} className="vg-group-card">
+                  <div className="vg-group-card-head">
+                    <strong>{g.title}</strong>
+                    <span className="vg-tag">{g.groupKey}</span>
+                  </div>
+                  <div className="vg-prod-chips">
+                    {g.products.map(p => {
+                      const checked = (includedRestores[g.groupKey] || new Set()).has(String(p.productId));
+                      return (
+                        <label key={p.productId} className={`vg-chip vg-chip--highlight ${checked ? '' : 'vg-chip--off'}`}>
+                          <input type="checkbox" checked={checked}
+                            onChange={() => toggleInSet(setIncludedRestores, g.groupKey, p.productId)} />
+                          {p.image && <img src={p.image} alt="" />}
+                          <span>{p.name} · {p.sku} — devolver a "{g.title}"</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+              </Collapsible>
+            )}
 
             {proposal.removedFromCatalog.length > 0 && (
               <Collapsible sub title="Ya no están en el catálogo" meta={String(proposal.removedFromCatalog.length)}>

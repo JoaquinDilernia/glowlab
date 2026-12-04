@@ -91,11 +91,28 @@ function diffScanWithPublished(scanResult, publishedGroups) {
   // en el catalogo, aunque el algoritmo ya no lo agrupe automaticamente donde
   // estaba (ej. se asigno a mano a un grupo cuyo SKU no matchea) - no se marca
   // como "removido del catalogo" solo por eso.
-  const allScannedIds = new Set();
+  const scannedById = new Map();
   for (const g of scanResult.groups) {
-    for (const p of g.products) allScannedIds.add(String(p.productId));
+    for (const p of g.products) scannedById.set(String(p.productId), p);
   }
-  for (const p of scanResult.ungrouped) allScannedIds.add(String(p.productId));
+  for (const p of scanResult.ungrouped) scannedById.set(String(p.productId), p);
+  const allScannedIds = new Set(scannedById.keys());
+
+  // Productos que se sacaron de un grupo (o no se tildaron al sumarlos) y que
+  // siguen en el catalogo. No se re-sugieren como novedad, pero se informan
+  // aparte para poder devolverlos al grupo: si no, quedan invisibles (no estan
+  // ni en el grupo ni en "sin agrupar").
+  const excludedFromGroups = [];
+  for (const pub of publishedGroups || []) {
+    const inGroup = new Set((pub.products || []).map((p) => String(p.productId)));
+    const products = (pub.excludedProductIds || [])
+      .map(String)
+      .filter((id) => !inGroup.has(id) && scannedById.has(id))
+      .map((id) => scannedById.get(id));
+    if (products.length) {
+      excludedFromGroups.push({ groupKey: pub.groupKey, title: pub.title, products });
+    }
+  }
 
   for (const scanned of scanResult.groups) {
     const pub = published.get(scanned.groupKey);
@@ -134,7 +151,7 @@ function diffScanWithPublished(scanResult, publishedGroups) {
     }
   }
 
-  return { newGroups, groupsWithAdditions, removedFromCatalog, ungrouped: scanResult.ungrouped };
+  return { newGroups, groupsWithAdditions, removedFromCatalog, excludedFromGroups, ungrouped: scanResult.ungrouped };
 }
 
 function safeString(v) {

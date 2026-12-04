@@ -124,6 +124,29 @@ test("diffScanWithPublished - producto en excludedProductIds nunca se re-sugiere
   assert.equal(diff.groupsWithAdditions.length, 0);
 });
 
+test("diffScanWithPublished - producto excluido que sigue en el catalogo se informa en excludedFromGroups", () => {
+  const published = [{
+    groupKey: "BCV136", title: "Silla Rey", hidden: false, excludedProductIds: ["2"],
+    products: [product("1", "BCV136PT", "Silla Rey Rojo"), product("3", "BCV136BL", "Silla Rey Blanco")],
+  }];
+  const scan = { groups: [{ groupKey: "BCV136", title: "Silla Rey", products: [product("1", "BCV136PT", "Silla Rey Rojo"), product("2", "BCV136NT", "Silla Rey Natural"), product("3", "BCV136BL", "Silla Rey Blanco")] }], ungrouped: [] };
+  const diff = diffScanWithPublished(scan, published);
+  assert.equal(diff.excludedFromGroups.length, 1);
+  assert.equal(diff.excludedFromGroups[0].groupKey, "BCV136");
+  assert.equal(diff.excludedFromGroups[0].title, "Silla Rey");
+  assert.deepEqual(diff.excludedFromGroups[0].products.map((p) => p.productId), ["2"]);
+});
+
+test("diffScanWithPublished - excluido que ya no esta en el catalogo no se informa", () => {
+  const published = [{
+    groupKey: "BCV136", title: "Silla Rey", hidden: false, excludedProductIds: ["2"],
+    products: [product("1", "BCV136PT", "Silla Rey Rojo"), product("3", "BCV136BL", "Silla Rey Blanco")],
+  }];
+  const scan = { groups: [{ groupKey: "BCV136", title: "Silla Rey", products: [product("1", "BCV136PT", "Silla Rey Rojo"), product("3", "BCV136BL", "Silla Rey Blanco")] }], ungrouped: [] };
+  const diff = diffScanWithPublished(scan, published);
+  assert.equal(diff.excludedFromGroups.length, 0);
+});
+
 test("diffScanWithPublished - producto publicado que ya no esta en el catalogo", () => {
   const published = [{
     groupKey: "BCV136", title: "Silla Rey", hidden: false, excludedProductIds: [],
