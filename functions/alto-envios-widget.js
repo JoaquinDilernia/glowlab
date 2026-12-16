@@ -170,12 +170,14 @@
   function titulo(s) { return s.toLowerCase().replace(/(^|\s)\S/g, function (c) { return c.toUpperCase(); }); }
   const NE = { "correo-arg-clasico": "Correo Argentino", "correo-arg-expreso": "Correo Argentino Expreso", andreani: "Andreani", oca: "OCA" };
 
-  function clasificar(code, tipo) {
+  // MiRuta (16/12/2026): transportista nuevo; va como proveedor propio para que siempre quede a la vista
+  function clasificar(code, tipo, nombre) {
     if (code.indexOf("pickup-point") === 0) return { grupo: "local", carrier: "Local" };
     const grupo = tipo === "pickup" ? "punto" : "domicilio";
     if (/zippin|zipnova/i.test(code)) return { grupo, carrier: "Zipnova" };
     if (/_ne-|^ne-/.test(code)) return { grupo, carrier: "Envío Nube" };
     if (code.indexOf("table_") === 0) return { grupo, carrier: "Envío propio" };
+    if (/miruta|same.?day/i.test(code + " " + (nombre || ""))) return { grupo, carrier: "MiRuta" };
     return { grupo, carrier: "Otro" };
   }
 
@@ -206,7 +208,7 @@
       const nombre = ((li.querySelector('[data-component="option.name"]') || {}).textContent || "").trim().replace(/\s+/g, " ");
       const fecha = ((li.querySelector('[data-component="option.date"]') || {}).textContent || "").trim().replace(/\s+/g, " ");
       const p = ((li.querySelector('[data-component="option.price"]') || {}).textContent || "").trim();
-      const c = clasificar(code, label ? label.dataset.shippingType : "delivery");
+      const c = clasificar(code, label ? label.dataset.shippingType : "delivery", nombre);
       const fs = fechas(fecha);
       return { li, label, code, grupo: c.grupo, carrier: c.carrier, nombre, fecha, fs,
         precioTxt: p, precio: precio(p), dias: diasHasta(fs) };
@@ -215,7 +217,7 @@
 
   // Qué se ve sin tocar "Ver más" (regla de Pedro, 28/10/2026): la más barata y la más rápida; un lugar para cada
   // proveedor que no quedó representado (su más barata); el envío propio siempre. Cada proveedor tiene su chance.
-  const PROVEEDORES = ["Zipnova", "Envío Nube"];
+  const PROVEEDORES = ["Zipnova", "Envío Nube", "MiRuta"];
   function aLaVista(todas) {
     const porPrecio = function (a, b) { return a.precio - b.precio || a.dias - b.dias; };
     const porRapido = function (a, b) { return a.dias - b.dias || a.precio - b.precio; };

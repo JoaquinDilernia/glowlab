@@ -125,6 +125,7 @@ export function App(nube) {
 		let transp = "Otro";
 		if (/zippin|zipnova/.test(t)) transp = "Zipnova";
 		else if (/ne-|env[ií]o nube/.test(t)) transp = "Envío Nube";
+		else if (/miruta|same.?day/.test(t)) transp = "MiRuta";   // 16/12/2026: siempre a la vista
 		else if (grupo === "local") transp = "Local";
 		else if (o.method === "table" || cod.startsWith("table") || /^\d+$/.test(cod)) transp = "Envío propio";
 		return { grupo, transp };
@@ -249,7 +250,7 @@ export function App(nube) {
 			else {
 				sumar([...todas].sort(porPrecio)[0]);
 				sumar(todas.filter((x) => x.d < 999).sort((a, b) => a.d - b.d || a.p - b.p)[0]);
-				for (const prov of ["Zipnova", "Envío Nube"]) {
+				for (const prov of ["Zipnova", "Envío Nube", "MiRuta"]) {
 					if (!vista.some((x) => x.transp === prov)) sumar(todas.filter((x) => x.transp === prov).sort(porPrecio)[0]);
 				}
 				todas.filter((x) => x.transp === "Envío propio").forEach(sumar);
