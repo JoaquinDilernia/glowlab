@@ -312,7 +312,10 @@ const SCRIPTS_PORTAL = { tienda: 12611, checkout: 12612 };   // 25/11/2026: el #
 const USER_AGENT = "GlowLab (info@techdi.com.ar)";
 const DEFAULT_BASE = "https://glowlab-production.up.railway.app";
 const CONFIG_SEG = 30;
-const CATALOGO_SEG = 3600;
+// 16/12/2026: era 1 h. Con la regla de locales se le manda a TN la lista de opciones que QUEDAN armada con este
+// catálogo: un transportista recién activado (MiRuta) quedaba afuera del checkout hasta la próxima recarga.
+const CATALOGO_SEG = 600;
+const CATALOGO_MIN_SEG = 60;   // recarga forzada (opción que no está en el catálogo): como mucho una por minuto
 const MAX_FOTO = 64 * 1024;
 const FOTOS_POR_MIN = 120;
 const MAX_DECISIONES = 200;
@@ -462,7 +465,11 @@ function crearServicio({ db, fetchFn = globalThis.fetch, base = process.env.ALTO
       const items = Array.isArray(p.products) ? p.products : [];
       // filtered_options = las opciones que QUEDAN; vacío = no se filtra nada
       let mostrar = [];
-      if (c.ocultar === true) { dec = decidir(sid, p.cart_id, envio.postalcode, items); mostrar = dec.mostrar; }
+      if (c.ocultar === true) {
+        dec = decidir(sid, p.cart_id, envio.postalcode, items); mostrar = dec.mostrar;
+        // apareció una opción que el catálogo no tiene (transportista nuevo): recargarlo ya, sin esperar el ciclo
+        if (dec.fuente === "sin_catalogo" && Date.now() - estado.catalogoTs > CATALOGO_MIN_SEG * 1000) cargarCatalogos();
+      }
       if (reglas.length) {
         let { skus, faltan } = skusDelCarrito(sid, items);
         if (faltan.length) {
