@@ -27,6 +27,7 @@ export function App(nube) {
 		pregunta: "¿cómo querés recibirlo?",
 		tituloDomicilio: "Envío a domicilio", tituloLocal: "Retiro en nuestros locales", tituloPunto: "Entrega en punto de retiro",
 		textoEco: "más económico", textoRap: "más rápido",
+		tituloRapidoHoy: "Entrega en el día", tituloRapidoManana: "Entrega mañana", tituloRapidoOtro: "Entrega rápida",
 	};
 	const px = (n) => `${Math.round(n * 10) / 10}px`;
 
@@ -119,13 +120,14 @@ export function App(nube) {
 	function clasificar(o) {
 		const cod = String(o.code || "").toLowerCase();
 		const t = `${cod} ${o.name || ""} ${o.method || ""} ${o.type || ""}`.toLowerCase();
+		// MiRuta (17/12/2026, Pedro): su propio desplegable "rapido", arriba de todo; ahí solo entra MiRuta (app 5630648)
+		if (/miruta|5630648/.test(`${t} ${o.app_id || ""}`) && o.type !== "pickup") return { grupo: "rapido", transp: "MiRuta" };
 		let grupo = "domicilio";
 		if (o.method === "pickup-point" || cod.startsWith("pickup-point") || (o.type === "pickup" && !o.app_id && !/sucursal|zippin|ne-/.test(t))) grupo = "local";
 		else if (/sucursal|pickup|punto de retiro/.test(t) || o.type === "pickup") grupo = "punto";
 		let transp = "Otro";
 		if (/zippin|zipnova/.test(t)) transp = "Zipnova";
 		else if (/ne-|env[ií]o nube/.test(t)) transp = "Envío Nube";
-		else if (/miruta|same.?day/.test(t)) transp = "MiRuta";   // 16/12/2026: siempre a la vista
 		else if (grupo === "local") transp = "Local";
 		else if (o.method === "table" || cod.startsWith("table") || /^\d+$/.test(cod)) transp = "Envío propio";
 		return { grupo, transp };
@@ -161,12 +163,22 @@ export function App(nube) {
 		return `entre ${diaCorto(a)} - ${diaCorto(b)}`;
 	};
 	const diasCk = (o) => { const b = aDia(o.max_delivery_date); return b ? Math.round((b - hoy0()) / 86400000) : 999; };
+	// Días hasta la entrega de MiRuta: la fecha que trae la opción manda; si no trae, el corte de MiRuta a las 12.
+	// (el nombre "Same Day Delivery" es fijo: no dice nada de cuándo llega)
+	const diasRapido = (o) => {
+		const a = aDia(o.min_delivery_date) || aDia(o.max_delivery_date);
+		return a ? Math.round((a - hoy0()) / 86400000) : (new Date().getHours() < 12 ? 0 : 1);
+	};
 	function corto(o) {
 		const { grupo, transp } = clasificar(o);
 		const n = String(o.name || "");
 		const cod = String(o.code || "").toLowerCase();
 		if (grupo === "local") return { t: titulo(n.replace(/^altorancho\s+/i, "")), extra: "" };
 		if (transp === "Envío propio") return { t: "Envío Altorancho", extra: /dentro/i.test(n) ? "entrega dentro de tu domicilio" : "" };
+		if (transp === "MiRuta") {
+			const z = n.split("·").map((x) => x.trim()).filter(Boolean);
+			return { t: "MiRuta", extra: z.length > 2 ? z.slice(2).join(" · ").replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase()) : "" };
+		}
 		const ne = cod.match(/ne-([a-z0-9-]+?)-(domicilio|sucursal)$/);
 		if (ne) return { t: NE[ne[1]] || titulo(ne[1].replace(/-/g, " ")), extra: ne[2] === "sucursal" ? "Sucursal" : "" };
 		if (transp === "Zipnova") {
@@ -197,7 +209,7 @@ export function App(nube) {
 		// ojo: TiendaNube marca hidden:true a lo que pliega en "ver más"; no es un ocultamiento real, se usan todas.
 		const ops = (st.shipping?.options || []).filter((o) => o && !prohibida(o));
 		if (!ops.length) return;
-		const grupos = { domicilio: [], punto: [], local: [] };
+		const grupos = { rapido: [], domicilio: [], punto: [], local: [] };
 		for (const o of ops) { const c = clasificar(o); grupos[c.grupo].push({ o, transp: c.transp, p: Number(o.price) || 0, d: diasCk(o) }); }
 		const plata = (n) => (Number(n) === 0 ? "gratis" : (() => { try { return "$" + Math.round(Number(n)).toLocaleString("es-AR"); } catch (_) { return "$" + n; } })());
 		const sel = st.shipping?.selected;
@@ -206,13 +218,13 @@ export function App(nube) {
 		// los txt de TiendaNube traen margen y alto de línea propios; la fuente solo se ve si el checkout la tiene cargada
 		const T0 = { margin: "0", lineHeight: "1.25", ...(E.fuente !== "inherit" ? { fontFamily: `'${E.fuente}', sans-serif` } : {}) };
 		const etiqueta = (texto, fondo, color) => ui("box", { padding: "0 8px", borderRadius: "10px", background: fondo, children: [txt(texto, { style: { ...T0, fontSize: px(T * 11.5 / 14), fontWeight: "500", lineHeight: "1.5", color, whiteSpace: "nowrap" } })] });
-		const verbos = { domicilio: "llega", local: "retirás", punto: "retirás" };
+		const verbos = { rapido: "llega", domicilio: "llega", local: "retirás", punto: "retirás" };
 		// Fila compacta: círculo, nombre corto (+ etiqueta) y abajo cuándo; precio a la derecha.
 		const filaOpcion = (x, elegida, grupo, eco, rap) => {
 			const c = corto(x.o);
 			const r = rangoCk(x.o);
-			const cuando = r ? `${verbos[grupo]} ${r}` : "";
-			const linea = !c.extra ? cuando : (grupo === "domicilio" ? [cuando, c.extra].filter(Boolean).join(" · ")
+			const cuando = r ? `${verbos[grupo]} ${r}` : (grupo === "rapido" ? `llega ${diasRapido(x.o) <= 0 ? "hoy" : "mañana"}` : "");
+			const linea = !c.extra ? cuando : (grupo === "domicilio" || grupo === "rapido" ? [cuando, c.extra].filter(Boolean).join(" · ")
 				: c.extra + (cuando ? " · " + cuando.charAt(0).toLowerCase() + cuando.slice(1) : ""));
 			return ui("button", {
 				variant: "transparent", width: "100%",
@@ -236,12 +248,14 @@ export function App(nube) {
 				] })],
 			});
 		};
-		const titulos = { domicilio: E.tituloDomicilio, local: E.tituloLocal, punto: E.tituloPunto };
+		const dR = grupos.rapido.length ? Math.min(...grupos.rapido.map((x) => diasRapido(x.o))) : 0;
+		const titulos = { rapido: dR <= 0 ? E.tituloRapidoHoy : dR === 1 ? E.tituloRapidoManana : E.tituloRapidoOtro,
+			domicilio: E.tituloDomicilio, local: E.tituloLocal, punto: E.tituloPunto };
 		// Íconos de Google (Material Symbols) servidos como SVG por el backend, del color del texto.
 		const icono = (g) => ui("img", { src: `${BASE}/api/alto-envios/icono/${g}.svg?c=${String(E.colorTexto).replace("#", "")}`,
 			alt: "", width: "20px", height: "20px", style: { width: "20px", height: "20px", flexShrink: 0 } });
 		const items = [];
-		for (const g of ["domicilio", "local", "punto"]) {
+		for (const g of ["rapido", "domicilio", "local", "punto"]) {   // MiRuta arriba; sin MiRuta (cupo lleno) no aparece
 			const todas = grupos[g];
 			if (!todas.length) continue;
 			const vista = [];
@@ -250,7 +264,7 @@ export function App(nube) {
 			else {
 				sumar([...todas].sort(porPrecio)[0]);
 				sumar(todas.filter((x) => x.d < 999).sort((a, b) => a.d - b.d || a.p - b.p)[0]);
-				for (const prov of ["Zipnova", "Envío Nube", "MiRuta"]) {
+				for (const prov of ["Zipnova", "Envío Nube"]) {
 					if (!vista.some((x) => x.transp === prov)) sumar(todas.filter((x) => x.transp === prov).sort(porPrecio)[0]);
 				}
 				todas.filter((x) => x.transp === "Envío propio").forEach(sumar);

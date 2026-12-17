@@ -22,11 +22,15 @@
     ecoFondo: "#E2EFDA", ecoTexto: "#2E6B1F", rapFondo: "#DDEBF7", rapTexto: "#1F4E79",
     pregunta: "¿cómo querés recibirlo?",
     tituloDomicilio: "Envío a domicilio", tituloLocal: "Retiro en nuestros locales", tituloPunto: "Entrega en punto de retiro",
-    textoEco: "más económico", textoRap: "más rápido"
+    textoEco: "más económico", textoRap: "más rápido",
+    // MiRuta (17/12/2026, pedido de Pedro): grupo propio arriba de todo. El título sale de la fecha que trae MiRuta.
+    tituloRapidoHoy: "Entrega en el día", tituloRapidoManana: "Entrega mañana", tituloRapidoOtro: "Entrega rápida"
   }, window.__altoEnviosCfg || {});
   const px = function (n) { return (Math.round(n * 10) / 10) + "px"; };
   // Íconos de Google (Material Symbols: local_shipping, storefront, pin_drop) que antepone el backend.
-  const ICONOS = window.__altoEnviosIconos || {};
+  const ICONOS = Object.assign({
+    rapido: "m422-232 207-248H469l29-227-185 267h139l-30 208ZM320-80l40-280H160l360-520h80l-40 320h240L400-80h-80Zm151-390Z"
+  }, window.__altoEnviosIconos || {});
   const icono = function (k) {
     return ICONOS[k] ? '<svg viewBox="0 -960 960 960" aria-hidden="true"><path d="' + ICONOS[k] + '"/></svg>' : "";
   };
@@ -170,15 +174,23 @@
   function titulo(s) { return s.toLowerCase().replace(/(^|\s)\S/g, function (c) { return c.toUpperCase(); }); }
   const NE = { "correo-arg-clasico": "Correo Argentino", "correo-arg-expreso": "Correo Argentino Expreso", andreani: "Andreani", oca: "OCA" };
 
-  // MiRuta (16/12/2026): transportista nuevo; va como proveedor propio para que siempre quede a la vista
+  // MiRuta (17/12/2026, Pedro): va a su propio desplegable "rapido", arriba de todo, y ahí solo entra MiRuta
+  // (app 5630648). Se evalúa primero; no se usa "same day" para no arrastrar el same day de otro transportista.
+  function esMiRuta(code, nombre) { return /miruta|5630648/i.test(code + " " + (nombre || "")); }
   function clasificar(code, tipo, nombre) {
     if (code.indexOf("pickup-point") === 0) return { grupo: "local", carrier: "Local" };
     const grupo = tipo === "pickup" ? "punto" : "domicilio";
+    if (esMiRuta(code, nombre)) return { grupo: tipo === "pickup" ? grupo : "rapido", carrier: "MiRuta" };
     if (/zippin|zipnova/i.test(code)) return { grupo, carrier: "Zipnova" };
     if (/_ne-|^ne-/.test(code)) return { grupo, carrier: "Envío Nube" };
     if (code.indexOf("table_") === 0) return { grupo, carrier: "Envío propio" };
-    if (/miruta|same.?day/i.test(code + " " + (nombre || ""))) return { grupo, carrier: "MiRuta" };
     return { grupo, carrier: "Otro" };
+  }
+  // Días hasta la entrega de MiRuta: la fecha que trae la opción manda; si no trae, el corte de MiRuta a las 12
+  // (antes de las 12 llega hoy, después mañana). El nombre ("Llega hoy · …") es un texto fijo: no sirve para esto.
+  function diasRapido(o) {
+    if (o.fs.length) return Math.round((o.fs[0] - hoy0()) / 86400000);
+    return new Date().getHours() < 12 ? 0 : 1;
   }
 
   // Nombre corto (lo que ve el cliente) y una aclaración para la línea de abajo.
@@ -189,6 +201,11 @@
       return m ? { t: titulo(m[1]), extra: m[2].trim() } : { t: titulo(n.replace(/^altorancho\s+/i, "")), extra: "" };
     }
     if (o.carrier === "Envío propio") return { t: "Envío Altorancho", extra: /dentro/i.test(n) ? "entrega dentro de tu domicilio" : "" };
+    if (o.carrier === "MiRuta") {
+      // "MiRuta · Llega hoy · Recibí por WhatsApp tu horario de entrega." → aclaración = lo que va después del 2º "·"
+      const pz = n.split("·").map(function (x) { return x.trim(); }).filter(Boolean);
+      return { t: "MiRuta", extra: pz.length > 2 ? pz.slice(2).join(" · ").replace(/\.$/, "").replace(/^./, function (c) { return c.toLowerCase(); }) : "" };
+    }
     const ne = o.code.match(/ne-([a-z0-9-]+?)-(domicilio|sucursal)$/);
     if (ne) return { t: NE[ne[1]] || titulo(ne[1].replace(/-/g, " ")), extra: ne[2] === "sucursal" ? "Sucursal" : "" };
     if (o.carrier === "Zipnova") {
@@ -217,7 +234,7 @@
 
   // Qué se ve sin tocar "Ver más" (regla de Pedro, 28/10/2026): la más barata y la más rápida; un lugar para cada
   // proveedor que no quedó representado (su más barata); el envío propio siempre. Cada proveedor tiene su chance.
-  const PROVEEDORES = ["Zipnova", "Envío Nube", "MiRuta"];
+  const PROVEEDORES = ["Zipnova", "Envío Nube"];   // MiRuta tiene su propio desplegable (17/12/2026)
   function aLaVista(todas) {
     const porPrecio = function (a, b) { return a.precio - b.precio || a.dias - b.dias; };
     const porRapido = function (a, b) { return a.dias - b.dias || a.precio - b.precio; };
@@ -234,7 +251,14 @@
 
   function fmt(v) { return v === 0 ? "gratis" : "$" + Math.round(v).toLocaleString("es-AR"); }
 
+  function tituloRapido(todas) {
+    const d = Math.min.apply(null, todas.map(diasRapido));
+    return d <= 0 ? E.tituloRapidoHoy : d === 1 ? E.tituloRapidoManana : E.tituloRapidoOtro;
+  }
   const GRUPOS = [
+    // MiRuta (17/12/2026): solo aparece si MiRuta cotiza (si llegó al cupo del día, está apagado o el CP no entra,
+    // TiendaNube no trae la opción y el desplegable no se dibuja)
+    { k: "rapido", titulo: null, verbo: "llega" },
     { k: "domicilio", titulo: E.tituloDomicilio, verbo: "llega" },
     { k: "local", titulo: E.tituloLocal, verbo: "retirás" },   // 28/10/2026 (Pedro): locales antes que puntos
     { k: "punto", titulo: E.tituloPunto, verbo: "retirás" }
@@ -296,7 +320,7 @@
       h.type = "button"; h.className = "alto-env-h";
       const sub = todas.every(function (o) { return o.precio === 0; }) ? "gratis" : (minP === 0 ? "con opción gratis" : "desde " + fmt(minP));
       h.innerHTML = '<span class="alto-env-caret">' + icono("derecha") + '</span>' + (E.mostrarIconos ? '<span class="alto-env-ic">' + icono(g.k) + '</span>' : '') + '<span class="alto-env-ht"><b></b><small></small></span>';
-      h.querySelector("b").textContent = g.titulo;
+      h.querySelector("b").textContent = g.k === "rapido" ? tituloRapido(todas) : g.titulo;
       h.querySelector("small").textContent = sub;
       h.onclick = function () {
         const abrir = !caja.classList.contains("abierto");
@@ -318,11 +342,12 @@
         if (o === eco) { const s1 = document.createElement("span"); s1.className = "alto-env-bd eco"; s1.textContent = E.textoEco; t.appendChild(s1); }
         if (o === rap) { const s2 = document.createElement("span"); s2.className = "alto-env-bd rap"; s2.textContent = E.textoRap; t.appendChild(s2); }
         const r = rango(o.fs);
-        const cuando = r ? g.verbo + " " + r : (o.fecha || "").toLowerCase();
+        const cuando = r ? g.verbo + " " + r
+          : (g.k === "rapido" ? g.verbo + " " + (diasRapido(o) <= 0 ? "hoy" : "mañana") : (o.fecha || "").toLowerCase());
         // domicilio: "Llega jue 29/10 – lun 02/11 · entrega dentro de tu domicilio"
         // retiros:   "Av Libertador 5926 · retirás vie 30/10 – sáb 31/10" / "Sucursal · retirás …"
         const linea = !nc.extra ? cuando
-          : (g.k === "domicilio" ? (cuando ? cuando + " · " : "") + nc.extra
+          : (g.k === "domicilio" || g.k === "rapido" ? (cuando ? cuando + " · " : "") + nc.extra
             : nc.extra + (cuando ? " · " + cuando.charAt(0).toLowerCase() + cuando.slice(1) : ""));
         if (linea) { const sm = document.createElement("small"); sm.textContent = linea; t.appendChild(sm); }
         const sp = document.createElement("span"); sp.className = "alto-env-p";

@@ -18,6 +18,7 @@ const DEFAULT_ESTILO = {
   pregunta: '¿cómo querés recibirlo?',
   tituloDomicilio: 'Envío a domicilio', tituloLocal: 'Retiro en nuestros locales', tituloPunto: 'Entrega en punto de retiro',
   textoEco: 'más económico', textoRap: 'más rápido',
+  tituloRapidoHoy: 'Entrega en el día', tituloRapidoManana: 'Entrega mañana', tituloRapidoOtro: 'Entrega rápida',
 };
 const TIPOGRAFIAS = [
   { value: 'inherit', label: 'La de la tienda' },
@@ -36,6 +37,7 @@ const COLORES = [
 const TEXTOS = [
   ['pregunta', 'Pregunta'], ['tituloDomicilio', 'Grupo domicilio'], ['tituloLocal', 'Grupo locales'],
   ['tituloPunto', 'Grupo punto de retiro'], ['textoEco', 'Etiqueta económico'], ['textoRap', 'Etiqueta rápido'],
+  ['tituloRapidoHoy', 'MiRuta: llega hoy'], ['tituloRapidoManana', 'MiRuta: llega mañana'], ['tituloRapidoOtro', 'MiRuta: más adelante'],
 ];
 
 // Íconos de Google (Material Symbols: local_shipping, storefront, pin_drop). Igual que ICONOS de functions/alto-envios.js.
