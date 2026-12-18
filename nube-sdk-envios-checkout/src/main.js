@@ -163,11 +163,31 @@ export function App(nube) {
 		return `entre ${diaCorto(a)} - ${diaCorto(b)}`;
 	};
 	const diasCk = (o) => { const b = aDia(o.max_delivery_date); return b ? Math.round((b - hoy0()) / 86400000) : 999; };
-	// Días hasta la entrega de MiRuta: la fecha que trae la opción manda; si no trae, el corte de MiRuta a las 12.
+	// MiRuta no entrega sábados, domingos ni feriados (18/12/2026): la entrega pasa al próximo día hábil.
+	// Feriados nacionales de Argentina (con los puentes turísticos); sumar los del año que viene cada diciembre.
+	const FERIADOS = ["2026-01-01","2026-02-16","2026-02-17","2026-03-23","2026-03-24","2026-04-02","2026-04-03","2026-05-01","2026-05-25","2026-06-15","2026-06-20","2026-07-09","2026-07-10","2026-08-17","2026-10-12","2026-11-23","2026-12-07","2026-12-08","2026-12-25",
+		"2027-01-01","2027-02-08","2027-02-09","2027-03-24","2027-03-26","2027-04-02","2027-05-01","2027-05-25","2027-06-21","2027-06-20","2027-07-09","2027-08-16","2027-10-11","2027-11-20","2027-12-08","2027-12-25"];
+	const ymd = (f) => `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, "0")}-${String(f.getDate()).padStart(2, "0")}`;
+	const proximoHabil = (f) => {
+		const x = new Date(f.getTime());
+		while (x.getDay() === 0 || x.getDay() === 6 || FERIADOS.includes(ymd(x))) x.setDate(x.getDate() + 1);
+		return x;
+	};
+	// Día de entrega de MiRuta: la fecha que trae la opción manda; si no trae, el corte de MiRuta a las 12 (antes de
+	// las 12 sale hoy, después al día siguiente); en los dos casos, corrido al próximo día hábil.
 	// (el nombre "Same Day Delivery" es fijo: no dice nada de cuándo llega)
-	const diasRapido = (o) => {
-		const a = aDia(o.min_delivery_date) || aDia(o.max_delivery_date);
-		return a ? Math.round((a - hoy0()) / 86400000) : (new Date().getHours() < 12 ? 0 : 1);
+	const entregaRapido = (o) => {
+		let f = aDia(o.min_delivery_date) || aDia(o.max_delivery_date);
+		if (!f) { f = hoy0(); if (new Date().getHours() >= 12) f.setDate(f.getDate() + 1); }
+		return proximoHabil(f);
+	};
+	const diasRapido = (o) => Math.round((entregaRapido(o) - hoy0()) / 86400000);
+	// "hoy" / "mañana" / "el lunes" (o "el lunes 21/12" si es más allá de una semana)
+	const cuandoRapido = (o) => {
+		const f = entregaRapido(o), d = diasRapido(o);
+		if (d <= 0) return "hoy";
+		if (d === 1) return "mañana";
+		return `el ${DIAS[f.getDay()]}` + (d > 6 ? ` ${String(f.getDate()).padStart(2, "0")}/${String(f.getMonth() + 1).padStart(2, "0")}` : "");
 	};
 	function corto(o) {
 		const { grupo, transp } = clasificar(o);
@@ -222,8 +242,8 @@ export function App(nube) {
 		// Fila compacta: círculo, nombre corto (+ etiqueta) y abajo cuándo; precio a la derecha.
 		const filaOpcion = (x, elegida, grupo, eco, rap) => {
 			const c = corto(x.o);
-			const r = rangoCk(x.o);
-			const cuando = r ? `${verbos[grupo]} ${r}` : (grupo === "rapido" ? `llega ${diasRapido(x.o) <= 0 ? "hoy" : "mañana"}` : "");
+			const r = grupo === "rapido" ? "" : rangoCk(x.o);
+			const cuando = grupo === "rapido" ? `llega ${cuandoRapido(x.o)}` : (r ? `${verbos[grupo]} ${r}` : "");
 			const linea = !c.extra ? cuando : (grupo === "domicilio" || grupo === "rapido" ? [cuando, c.extra].filter(Boolean).join(" · ")
 				: c.extra + (cuando ? " · " + cuando.charAt(0).toLowerCase() + cuando.slice(1) : ""));
 			return ui("button", {
@@ -248,8 +268,9 @@ export function App(nube) {
 				] })],
 			});
 		};
-		const dR = grupos.rapido.length ? Math.min(...grupos.rapido.map((x) => diasRapido(x.o))) : 0;
-		const titulos = { rapido: dR <= 0 ? E.tituloRapidoHoy : dR === 1 ? E.tituloRapidoManana : E.tituloRapidoOtro,
+		const oR = grupos.rapido.length ? grupos.rapido.slice().sort((a, b) => diasRapido(a.o) - diasRapido(b.o))[0].o : null;
+		const dR = oR ? diasRapido(oR) : 0;
+		const titulos = { rapido: dR <= 0 ? E.tituloRapidoHoy : dR === 1 ? E.tituloRapidoManana : dR <= 6 ? `Entrega ${cuandoRapido(oR)}` : E.tituloRapidoOtro,
 			domicilio: E.tituloDomicilio, local: E.tituloLocal, punto: E.tituloPunto };
 		// Íconos de Google (Material Symbols) servidos como SVG por el backend, del color del texto.
 		const icono = (g) => ui("img", { src: `${BASE}/api/alto-envios/icono/${g}.svg?c=${String(E.colorTexto).replace("#", "")}`,

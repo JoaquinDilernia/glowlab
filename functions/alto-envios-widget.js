@@ -186,11 +186,31 @@
     if (code.indexOf("table_") === 0) return { grupo, carrier: "Envío propio" };
     return { grupo, carrier: "Otro" };
   }
-  // Días hasta la entrega de MiRuta: la fecha que trae la opción manda; si no trae, el corte de MiRuta a las 12
-  // (antes de las 12 llega hoy, después mañana). El nombre ("Llega hoy · …") es un texto fijo: no sirve para esto.
-  function diasRapido(o) {
-    if (o.fs.length) return Math.round((o.fs[0] - hoy0()) / 86400000);
-    return new Date().getHours() < 12 ? 0 : 1;
+  // MiRuta no entrega sábados, domingos ni feriados (18/12/2026): la entrega pasa al próximo día hábil.
+  // Feriados nacionales de Argentina (con los puentes turísticos); sumar los del año que viene cada diciembre.
+  const FERIADOS = ["2026-01-01","2026-02-16","2026-02-17","2026-03-23","2026-03-24","2026-04-02","2026-04-03","2026-05-01","2026-05-25","2026-06-15","2026-06-20","2026-07-09","2026-07-10","2026-08-17","2026-10-12","2026-11-23","2026-12-07","2026-12-08","2026-12-25",
+    "2027-01-01","2027-02-08","2027-02-09","2027-03-24","2027-03-26","2027-04-02","2027-05-01","2027-05-25","2027-06-21","2027-06-20","2027-07-09","2027-08-16","2027-10-11","2027-11-20","2027-12-08","2027-12-25"];
+  function ymd(f) { return f.getFullYear() + "-" + ("0" + (f.getMonth() + 1)).slice(-2) + "-" + ("0" + f.getDate()).slice(-2); }
+  function proximoHabil(f) {
+    const x = new Date(f.getTime());
+    while (x.getDay() === 0 || x.getDay() === 6 || FERIADOS.indexOf(ymd(x)) >= 0) x.setDate(x.getDate() + 1);
+    return x;
+  }
+  // Día de entrega de MiRuta: la fecha que trae la opción manda; si no trae, el corte de MiRuta a las 12 (antes de
+  // las 12 sale hoy, después al día siguiente); en los dos casos, corrido al próximo día hábil.
+  // El nombre ("Llega hoy · …") es un texto fijo: no sirve para esto.
+  function entregaRapido(o) {
+    let f = o.fs.length ? new Date(o.fs[0].getTime()) : hoy0();
+    if (!o.fs.length && new Date().getHours() >= 12) f.setDate(f.getDate() + 1);
+    return proximoHabil(f);
+  }
+  function diasRapido(o) { return Math.round((entregaRapido(o) - hoy0()) / 86400000); }
+  // "hoy" / "mañana" / "el lunes" (o "el lunes 21/12" si es más allá de una semana)
+  function cuandoRapido(o) {
+    const f = entregaRapido(o), d = diasRapido(o);
+    if (d <= 0) return "hoy";
+    if (d === 1) return "mañana";
+    return "el " + DIAS[f.getDay()] + (d > 6 ? " " + ("0" + f.getDate()).slice(-2) + "/" + ("0" + (f.getMonth() + 1)).slice(-2) : "");
   }
 
   // Nombre corto (lo que ve el cliente) y una aclaración para la línea de abajo.
@@ -252,8 +272,9 @@
   function fmt(v) { return v === 0 ? "gratis" : "$" + Math.round(v).toLocaleString("es-AR"); }
 
   function tituloRapido(todas) {
-    const d = Math.min.apply(null, todas.map(diasRapido));
-    return d <= 0 ? E.tituloRapidoHoy : d === 1 ? E.tituloRapidoManana : E.tituloRapidoOtro;
+    const o = todas.slice().sort(function (a, b) { return diasRapido(a) - diasRapido(b); })[0];
+    const d = diasRapido(o);
+    return d <= 0 ? E.tituloRapidoHoy : d === 1 ? E.tituloRapidoManana : d <= 6 ? "Entrega " + cuandoRapido(o) : E.tituloRapidoOtro;
   }
   const GRUPOS = [
     // MiRuta (17/12/2026): solo aparece si MiRuta cotiza (si llegó al cupo del día, está apagado o el CP no entra,
@@ -341,9 +362,9 @@
         const tb = document.createElement("b"); tb.textContent = nc.t; t.appendChild(tb);
         if (o === eco) { const s1 = document.createElement("span"); s1.className = "alto-env-bd eco"; s1.textContent = E.textoEco; t.appendChild(s1); }
         if (o === rap) { const s2 = document.createElement("span"); s2.className = "alto-env-bd rap"; s2.textContent = E.textoRap; t.appendChild(s2); }
-        const r = rango(o.fs);
-        const cuando = r ? g.verbo + " " + r
-          : (g.k === "rapido" ? g.verbo + " " + (diasRapido(o) <= 0 ? "hoy" : "mañana") : (o.fecha || "").toLowerCase());
+        const r = g.k === "rapido" ? "" : rango(o.fs);
+        const cuando = g.k === "rapido" ? g.verbo + " " + cuandoRapido(o)
+          : (r ? g.verbo + " " + r : (o.fecha || "").toLowerCase());
         // domicilio: "Llega jue 29/10 – lun 02/11 · entrega dentro de tu domicilio"
         // retiros:   "Av Libertador 5926 · retirás vie 30/10 – sáb 31/10" / "Sucursal · retirás …"
         const linea = !nc.extra ? cuando
