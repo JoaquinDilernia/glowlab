@@ -156,13 +156,27 @@ export function App(nube) {
 		if (d === 1) return "mañana";
 		return `${DIAS[f.getDay()]} ${String(f.getDate()).padStart(2, "0")}/${String(f.getMonth() + 1).padStart(2, "0")}`;
 	};
+	// 18/12/2026 (logística): para MiRuta, la fecha de su propio nombre ("Llega hoy", "Llega lunes 21/12")
+	const diaMiRuta = (o) => {
+		if (!/miruta|5630648/i.test(`${o.code || ""} ${o.name || ""} ${o.app_id || ""}`)) return null;
+		const m = String(o.name || "").match(/llega\s+(hoy|ma[ñn]ana|[a-záéíóú]*\s*(\d{1,2})\/(\d{1,2}))/i);
+		if (!m) return null;
+		const h = hoy0();
+		if (/^hoy/i.test(m[1])) return h;
+		if (/^ma[ñn]ana/i.test(m[1])) { h.setDate(h.getDate() + 1); return h; }
+		let f = new Date(h.getFullYear(), +m[3] - 1, +m[2]);
+		if (f < h && h - f > 60 * 86400000) f = new Date(h.getFullYear() + 1, +m[3] - 1, +m[2]);
+		return f;
+	};
 	const rangoCk = (o) => {
+		const mr = diaMiRuta(o);
+		if (mr) return diaCorto(mr);
 		const a = aDia(o.min_delivery_date), b = aDia(o.max_delivery_date);
 		if (!a && !b) return "";
 		if (!a || !b || a.getTime() === b.getTime()) return diaCorto(a || b);
 		return `entre ${diaCorto(a)} - ${diaCorto(b)}`;
 	};
-	const diasCk = (o) => { const b = aDia(o.max_delivery_date); return b ? Math.round((b - hoy0()) / 86400000) : 999; };
+	const diasCk = (o) => { const b = diaMiRuta(o) || aDia(o.max_delivery_date); return b ? Math.round((b - hoy0()) / 86400000) : 999; };
 	// MiRuta no entrega sábados, domingos ni feriados (18/12/2026): la entrega pasa al próximo día hábil.
 	// Feriados nacionales de Argentina (con los puentes turísticos); sumar los del año que viene cada diciembre.
 	const FERIADOS = ["2026-01-01","2026-02-16","2026-02-17","2026-03-23","2026-03-24","2026-04-02","2026-04-03","2026-05-01","2026-05-25","2026-06-15","2026-06-20","2026-07-09","2026-07-10","2026-08-17","2026-10-12","2026-11-23","2026-12-07","2026-12-08","2026-12-25",
@@ -175,9 +189,9 @@ export function App(nube) {
 	};
 	// Día de entrega de MiRuta: la fecha que trae la opción manda; si no trae, el corte de MiRuta a las 12 (antes de
 	// las 12 sale hoy, después al día siguiente); en los dos casos, corrido al próximo día hábil.
-	// (el nombre "Same Day Delivery" es fijo: no dice nada de cuándo llega)
+	// Desde el 18/12/2026 MiRuta pone la fecha en su nombre ("Llega lunes 21/12 · …"): esa manda (diaMiRuta).
 	const entregaRapido = (o) => {
-		let f = aDia(o.min_delivery_date) || aDia(o.max_delivery_date);
+		let f = diaMiRuta(o) || aDia(o.min_delivery_date) || aDia(o.max_delivery_date);
 		if (!f) { f = hoy0(); if (new Date().getHours() >= 12) f.setDate(f.getDate() + 1); }
 		return proximoHabil(f);
 	};

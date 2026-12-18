@@ -198,7 +198,7 @@
   }
   // Día de entrega de MiRuta: la fecha que trae la opción manda; si no trae, el corte de MiRuta a las 12 (antes de
   // las 12 sale hoy, después al día siguiente); en los dos casos, corrido al próximo día hábil.
-  // El nombre ("Llega hoy · …") es un texto fijo: no sirve para esto.
+  // Desde el 18/12/2026 MiRuta pone la fecha en su nombre ("Llega lunes 21/12 · …") y leer() la usa como fecha.
   function entregaRapido(o) {
     let f = o.fs.length ? new Date(o.fs[0].getTime()) : hoy0();
     if (!o.fs.length && new Date().getHours() >= 12) f.setDate(f.getDate() + 1);
@@ -246,7 +246,9 @@
       const fecha = ((li.querySelector('[data-component="option.date"]') || {}).textContent || "").trim().replace(/\s+/g, " ");
       const p = ((li.querySelector('[data-component="option.price"]') || {}).textContent || "").trim();
       const c = clasificar(code, label ? label.dataset.shippingType : "delivery", nombre);
-      const fs = fechas(fecha);
+      let fs = fechas(fecha);
+      // 18/12/2026 (logística): para MiRuta manda la fecha de su propio texto ("Llega hoy", "Llega lunes 21/12")
+      if (c.carrier === "MiRuta") { const fm = fechas((nombre.match(/llega\s+[^·]*/i) || [""])[0]); if (fm.length) fs = fm; }
       return { li, label, code, grupo: c.grupo, carrier: c.carrier, nombre, fecha, fs,
         precioTxt: p, precio: precio(p), dias: diasHasta(fs) };
     }).filter(function (o) { return o.code; });
