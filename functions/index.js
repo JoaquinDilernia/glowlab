@@ -15,6 +15,7 @@ const { buildMenuScript, registerStyleMenuRoutes } = require('./style-menu');
 const { buildWhatsAppScript } = require('./style-whatsapp');
 const { buildBannersScript } = require('./style-banners');
 const { buildShopTheLookScript } = require('./style-shop-the-look');
+globalThis.fetch = require('./ip-allowlist-monitor').monitorFetch(globalThis.fetch);
 
 // Producto de Tiendanube (Admin API) con cache, para Shop the Look v2
 async function fetchStoreProduct(storeId, productId) {
