@@ -19,8 +19,9 @@
 ## Qué tiendas lo usan
 
 Variable `NUBE_SDK_STORES` en Railway: sin definir = solo la demo (6854698); lista separada por comas; `*` = todas.
-En esas tiendas los scripts viejos ya migrados responden vacío, así nada sale dos veces. El checkout no usa esta
-variable.
+En esas tiendas los scripts viejos ya migrados responden vacío, así nada sale dos veces.
+
+El checkout usa otra: `NUBE_SDK_CHECKOUT_STORES` (sin definir = apagado en todas).
 
 ## No borrar los scripts viejos
 
@@ -35,4 +36,5 @@ siendo necesarios para lo que NubeSDK no permite o no está portado:
 ## Checkout: orden para no duplicar
 
 `glowlab-checkout.js` reemplaza a Envíos (#12612) y Aviso de transferencia (#12631). Si los dos quedan activos en
-Alto Rancho, los bloques salen duplicados: desactivar esos dos en el mismo momento en que se activa el nuevo.
+Alto Rancho, los bloques salen duplicados. Por eso el nuevo no dibuja nada hasta poner `NUBE_SDK_CHECKOUT_STORES=2547699` en Railway: hacerlo en el
+mismo momento en que se sacan esos dos.

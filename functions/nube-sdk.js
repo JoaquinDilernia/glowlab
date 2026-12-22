@@ -35,6 +35,12 @@ function inRollout(store, env = process.env.NUBE_SDK_STORES) {
   return !!store && (list.includes("*") || list.includes(String(store)));
 }
 
+// Checkout unificado: apagado en todas las tiendas hasta sumarlas aca. Se prende
+// en el mismo momento en que se sacan #12612 (Envios) y #12631 (Transferencia).
+function checkoutEnabled(store, env = process.env.NUBE_SDK_CHECKOUT_STORES) {
+  return inRollout(store, env || "");
+}
+
 // Widgets viejos cubiertos por completo por el SDK.
 const MUTED_PATHS = new Set([
   "/api/countdown-widget.js",
@@ -312,6 +318,11 @@ function registerNubeSdkRoutes(app, deps) {
       res.setHeader("Cache-Control", "no-store");
       res.status(500).json({ success: false, modules: {} });
     }
+  });
+
+  app.get("/api/sdk/checkout", (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ enabled: checkoutEnabled(String(req.query.store || "")) });
   });
 
   // Datos de productos que el estado del SDK no trae (fecha de alta, etc).

@@ -70,6 +70,12 @@ test("rutas: apaga los scripts viejos solo donde corre el SDK", async () => {
     assert.equal(await (await get("/api/variant-groups-widget.js?store=6854698")).text(), "viejo");
     assert.deepEqual(await (await get("/api/sdk/storefront?store=2547699")).json(), { success: true, rollout: false, modules: {} });
     assert.equal((await get("/api/sdk/storefront?store=abc")).status, 400);
+    delete process.env.NUBE_SDK_CHECKOUT_STORES;
+    assert.deepEqual(await (await get("/api/sdk/checkout?store=2547699")).json(), { enabled: false });
+    process.env.NUBE_SDK_CHECKOUT_STORES = "2547699";
+    assert.deepEqual(await (await get("/api/sdk/checkout?store=2547699")).json(), { enabled: true });
+    assert.deepEqual(await (await get("/api/sdk/checkout?store=6854698")).json(), { enabled: false });
+    delete process.env.NUBE_SDK_CHECKOUT_STORES;
   });
   await serve(fakeDb({}), false, async (get) => assert.equal((await (await get("/api/sdk/storefront?store=6854698")).json()).active, false));
 });
