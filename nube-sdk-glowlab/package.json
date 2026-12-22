@@ -1,0 +1,19 @@
+{
+  "name": "glowlab-nube-sdk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "GlowLab - los dos scripts NubeSDK de la app: storefront y checkout",
+  "dependencies": {
+    "@tiendanube/nube-sdk-types": "^0.116.0",
+    "@tiendanube/nube-sdk-ui": "^0.26.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.23.1",
+    "typescript": "^5.9.3"
+  },
+  "scripts": {
+    "build": "esbuild src/storefront.js --bundle --format=esm --target=es2020 --charset=utf8 --minify --outfile=dist/glowlab-storefront.js && esbuild src/checkout.js --bundle --format=esm --target=es2020 --charset=utf8 --minify --outfile=dist/glowlab-checkout.js",
+    "test": "npm run build && node --test test/*.test.mjs"
+  }
+}

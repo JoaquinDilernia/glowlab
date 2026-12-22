@@ -553,6 +553,24 @@ function isValidGroup(g) {
 // Cada cuanto se re-consulta en Tiendanube que productos estan ocultos.
 const HIDDEN_REFRESH_MS = 10 * 60 * 1000;
 
+// Opciones publicas para NubeSDK (los grupos se piden aparte, en variant-groups-data.json).
+// require adentro: nube-sdk.js tambien usa este modulo.
+const inSdkRollout = (store) => require("./nube-sdk").inRollout(store);
+
+async function getVariantGroupsConfig(db, store) {
+  if (!isAllowedStore(store)) return null;
+  const doc = await db.collection(COLLECTION).doc(String(store)).get();
+  if (!doc.exists) return null;
+  const cfg = { ...DEFAULT_CONFIG, ...doc.data() };
+  if (cfg.enabled === false) return null;
+  return {
+    showOnListing: cfg.showOnListing !== false,
+    showOnPDP: cfg.showOnPDP !== false,
+    swatchSize: cfg.swatchSize || "md",
+    swatchMode: cfg.swatchMode === "color" ? "color" : "image",
+  };
+}
+
 function registerVariantGroupsRoutes(app, { db, FieldValue, checkStoreActive }) {
   const hiddenRefreshes = new Map(); // storeId -> promesa en curso
 
@@ -774,6 +792,11 @@ function registerVariantGroupsRoutes(app, { db, FieldValue, checkStoreActive }) 
         getTechSheetLoader(db, store),
         getPromoTagLoader(db, store, { FieldValue }),
       ]);
+      // Con NubeSDK, variantes + ficha + etiquetas van por el SDK; aca quedan solo combos y regalos.
+      if (inSdkRollout(store)) {
+        return res.send("// GlowLab: Grupos de Variantes corre con NubeSDK" +
+          (combosOn ? buildLoaderSnippet(store) : "") + (giftRegistryOn ? buildGiftRegistryLoader(store) : ""));
+      }
       const combosLoader = (combosOn ? buildLoaderSnippet(store) : "") +
         (giftRegistryOn ? buildGiftRegistryLoader(store) : "") +
         techSheetLoader +
@@ -831,5 +854,6 @@ module.exports = {
   fetchHiddenProductIds,
   isValidGroupProduct,
   isValidGroup,
+  getVariantGroupsConfig,
   registerVariantGroupsRoutes,
 };

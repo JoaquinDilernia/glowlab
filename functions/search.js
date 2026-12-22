@@ -35,6 +35,27 @@ function normalizeUrl(url) {
   return "/" + trimmed;
 }
 
+// Config publica (script viejo y NubeSDK). null = apagado.
+function toWidgetConfig(stored) {
+  const cfg = { ...DEFAULT_CONFIG, ...(stored || {}) };
+  if (cfg.enabled === false) return null;
+  return {
+    template: cfg.template || "minimal",
+    title: cfg.title || DEFAULT_CONFIG.title,
+    primaryColor: cfg.primaryColor || DEFAULT_CONFIG.primaryColor,
+    fontFamily: cfg.fontFamily || DEFAULT_CONFIG.fontFamily,
+    fontSize: cfg.fontSize || DEFAULT_CONFIG.fontSize,
+    banners: Array.isArray(cfg.banners)
+      ? cfg.banners.filter((b) => b && b.imageUrl).map((b) => ({ ...b, url: normalizeUrl(b.url) }))
+      : [],
+    featuredSearches: Array.isArray(cfg.featuredSearches)
+      ? cfg.featuredSearches.filter((f) => f && f.label).map((f) => ({ ...f, url: normalizeUrl(f.url) }))
+      : [],
+    transferDiscountPercent: Number(cfg.transferDiscountPercent) || 0,
+    transferLabel: cfg.transferLabel || DEFAULT_CONFIG.transferLabel,
+  };
+}
+
 function registerSearchRoutes(app, { db, FieldValue, checkStoreActive }) {
   app.get("/api/search-config", async (req, res) => {
     const { storeId } = req.query;
@@ -76,23 +97,8 @@ function registerSearchRoutes(app, { db, FieldValue, checkStoreActive }) {
       }
       const doc = await db.collection(COLLECTION).doc(String(store)).get();
       const cfg = doc.exists ? { ...DEFAULT_CONFIG, ...doc.data() } : DEFAULT_CONFIG;
-      if (cfg.enabled === false) return res.send("// PromoNube Buscador: deshabilitado");
-
-      const widgetConfig = {
-        template: cfg.template || "minimal",
-        title: cfg.title || DEFAULT_CONFIG.title,
-        primaryColor: cfg.primaryColor || DEFAULT_CONFIG.primaryColor,
-        fontFamily: cfg.fontFamily || DEFAULT_CONFIG.fontFamily,
-        fontSize: cfg.fontSize || DEFAULT_CONFIG.fontSize,
-        banners: Array.isArray(cfg.banners)
-          ? cfg.banners.filter((b) => b && b.imageUrl).map((b) => ({ ...b, url: normalizeUrl(b.url) }))
-          : [],
-        featuredSearches: Array.isArray(cfg.featuredSearches)
-          ? cfg.featuredSearches.filter((f) => f && f.label).map((f) => ({ ...f, url: normalizeUrl(f.url) }))
-          : [],
-        transferDiscountPercent: Number(cfg.transferDiscountPercent) || 0,
-        transferLabel: cfg.transferLabel || DEFAULT_CONFIG.transferLabel,
-      };
+      const widgetConfig = toWidgetConfig(cfg);
+      if (!widgetConfig) return res.send("// PromoNube Buscador: deshabilitado");
 
       res.send(buildWidgetScript(store, widgetConfig));
     } catch (error) {
@@ -520,4 +526,4 @@ function buildWidgetScript(store, cfg) {
 `;
 }
 
-module.exports = { registerSearchRoutes, setSearchScriptId, buildWidgetScript };
+module.exports = { toWidgetConfig, registerSearchRoutes, setSearchScriptId, buildWidgetScript };

@@ -453,8 +453,9 @@ function refreshCatalogSlotIfStale({ db, FieldValue, fetchImpl }, store, data, s
 }
 
 // Script para pegar al widget de variantes, o "" si esta apagado o sin productos.
-async function getPromoTagLoader(db, store, { FieldValue, fetchImpl } = {}) {
-  if (!isAllowedStore(store)) return "";
+// Etiquetas prendidas con sus productos: [{ slot, data, ids }].
+async function getActiveTags(db, store, { FieldValue, fetchImpl } = {}) {
+  if (!isAllowedStore(store)) return [];
   const docs = await Promise.all(Object.keys(SLOTS).map((slot) => slotDoc(db, store, slot).get()));
   const activos = {};
   Object.keys(SLOTS).forEach((slot, i) => {
@@ -464,7 +465,7 @@ async function getPromoTagLoader(db, store, { FieldValue, fetchImpl } = {}) {
   // ÚLTIMAS UNIDADES le gana a la promo (pedido de Alto Rancho, 13/11/2026): un producto de SUPER SALE al que le
   // ponen ÚLTIMAS UNIDADES muestra solo esa, en vez de las dos apiladas.
   const ultimas = new Set(((activos.cat && activos.cat.productIds) || []).map(String));
-  let out = "";
+  const out = [];
   Object.keys(SLOTS).forEach((slot) => {
     const data = activos[slot];
     if (!data) return;
@@ -472,9 +473,31 @@ async function getPromoTagLoader(db, store, { FieldValue, fetchImpl } = {}) {
     let ids = Array.isArray(data.productIds) ? data.productIds : [];
     if (slot === "promo") ids = ids.filter((id) => !ultimas.has(String(id)));
     if (!ids.length) return;
-    out += buildPromoTagLoader(store, data, ids, slot);
+    out.push({ slot, data, ids });
   });
   return out;
+}
+
+async function getPromoTagLoader(db, store, deps) {
+  const tags = await getActiveTags(db, store, deps);
+  return tags.map((t) => buildPromoTagLoader(store, t.data, t.ids, t.slot)).join("");
+}
+
+// Para el script NubeSDK: estilo ya resuelto en px + ids de productos.
+async function getPromoTags(db, store, deps) {
+  const tags = await getActiveTags(db, store, deps);
+  if (!tags.length) return null;
+  return tags
+    .sort((a, b) => SLOTS[a.slot].order - SLOTS[b.slot].order)
+    .map(({ slot, data, ids }) => {
+      const s = sanitizeStyle(data, SLOTS[slot].defaults);
+      const size = SIZES[s.size];
+      return {
+        text: s.text, bg: s.bgColor, color: s.textColor, font: s.font, bold: s.bold, radius: s.radius,
+        fontPx: s.fontSize || size.font, padX: size.padX, height: size.font + 2 * size.padY,
+        listing: s.showOnListing, pdp: s.showOnPDP, ids: ids.map(String),
+      };
+    });
 }
 
 // Lo que ve el panel: estilo + resumen de la carga (no la lista entera).
@@ -617,6 +640,7 @@ function registerPromoTagRoutes(app, { db, FieldValue, fetchImpl }) {
 module.exports = {
   buildPromoTagLoader,
   getPromoTagLoader,
+  getPromoTags,
   registerPromoTagRoutes,
   sanitizeStyle,
   sanitizeSkus,

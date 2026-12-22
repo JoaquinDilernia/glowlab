@@ -778,6 +778,15 @@ const app = express();
 app.use(cors({ origin: true }));
 app.use(express.json({ limit: '10mb' }));
 
+// NubeSDK: script unico de storefront. Va primero porque apaga los widgets viejos en las tiendas ya migradas.
+const { registerNubeSdkRoutes, stripMigratedStyle } = require('./nube-sdk');
+registerNubeSdkRoutes(app, {
+  db, FieldValue, checkStoreActive,
+  getCachedDoc: (c, id) => getCachedDoc(c, id),
+  getStoreById: (id) => getStoreById(id),
+  fetchStoreProduct: (store, id) => fetchStoreProduct(store, id),
+});
+
 // Vidriera Shoppable - bloques insertables en el home (Nube SDK)
 const { registerStorefrontBlocksRoutes } = require('./storefront-blocks');
 registerStorefrontBlocksRoutes(app, { db, FieldValue, getCachedDoc, invalidateConfigCache, checkStoreActive });
@@ -10317,7 +10326,7 @@ app.get("/api/style-widget.js", async (req, res) => {
       return res.send("// No hay configuraci�n de Style");
     }
 
-    const config = styleDoc.data();
+    const config = stripMigratedStyle(store, styleDoc.data());
 
     // Script simplificado - WhatsApp y Banners
     const script = `

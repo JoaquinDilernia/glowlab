@@ -57,6 +57,37 @@ function clampNumber(value, min, max, fallback) {
   return Math.min(max, Math.max(min, Number.isFinite(n) ? n : fallback));
 }
 
+// Config publica (script viejo y NubeSDK). null = apagado.
+function toWidgetConfig(stored) {
+  const cfg = { ...DEFAULT_CONFIG, ...(stored || {}) };
+  if (cfg.enabled === false) return null;
+  return {
+    showOnListing: cfg.showOnListing !== false,
+    showOnPDP: cfg.showOnPDP !== false,
+    cashDiscountPercent: Number(cfg.cashDiscountPercent) || 0,
+    transferDiscountPercent: Number(cfg.transferDiscountPercent) || 0,
+    transferLabel: cfg.transferLabel || DEFAULT_CONFIG.transferLabel,
+    cashLabel: cfg.cashLabel || DEFAULT_CONFIG.cashLabel,
+    installmentsFreeLabel: cfg.installmentsFreeLabel || DEFAULT_CONFIG.installmentsFreeLabel,
+    installmentsPaidLabel: cfg.installmentsPaidLabel || DEFAULT_CONFIG.installmentsPaidLabel,
+    customMessage: cfg.customMessage || "",
+    installmentPlans: Array.isArray(cfg.installmentPlans) ? cfg.installmentPlans : [],
+    cartProgressBar: { enabled: !!(cfg.cartProgressBar && cfg.cartProgressBar.enabled) },
+    discountThresholdBar: {
+      enabled: !!(cfg.discountThresholdBar && cfg.discountThresholdBar.enabled),
+      minAmount: Math.max(0, Number(cfg.discountThresholdBar && cfg.discountThresholdBar.minAmount) || 0),
+      discountPercent: clampNumber(cfg.discountThresholdBar && cfg.discountThresholdBar.discountPercent, 0, 100, 0),
+    },
+    discountColorEnabled: !!cfg.discountColorEnabled,
+    discountColor: isHexColor(cfg.discountColor) ? cfg.discountColor : DEFAULT_CONFIG.discountColor,
+    blockFontFamily: BLOCK_FONT_FAMILIES.includes(cfg.blockFontFamily) ? cfg.blockFontFamily : DEFAULT_CONFIG.blockFontFamily,
+    blockFontSize: clampNumber(cfg.blockFontSize, 10, 20, DEFAULT_CONFIG.blockFontSize),
+    blockDiscountColor: isHexColor(cfg.blockDiscountColor) ? cfg.blockDiscountColor : DEFAULT_CONFIG.blockDiscountColor,
+    blockDiscountBold: cfg.blockDiscountBold !== false,
+    blockInstallmentsColor: isHexColor(cfg.blockInstallmentsColor) ? cfg.blockInstallmentsColor : DEFAULT_CONFIG.blockInstallmentsColor,
+  };
+}
+
 function registerPriceFinancingRoutes(app, { db, FieldValue, checkStoreActive, HOSTING_URL }) {
   // GET /api/price-financing-config?storeId=X - config para el admin
   app.get("/api/price-financing-config", async (req, res) => {
@@ -108,35 +139,10 @@ function registerPriceFinancingRoutes(app, { db, FieldValue, checkStoreActive, H
       const doc = await db.collection(COLLECTION).doc(String(store)).get();
       const cfg = doc.exists ? { ...DEFAULT_CONFIG, ...doc.data() } : DEFAULT_CONFIG;
 
-      if (cfg.enabled === false) {
+      const widgetConfig = toWidgetConfig(cfg);
+      if (!widgetConfig) {
         return res.send("// PromoNube Precios y Cuotas: deshabilitado");
       }
-
-      const widgetConfig = {
-        showOnListing: cfg.showOnListing !== false,
-        showOnPDP: cfg.showOnPDP !== false,
-        cashDiscountPercent: Number(cfg.cashDiscountPercent) || 0,
-        transferDiscountPercent: Number(cfg.transferDiscountPercent) || 0,
-        transferLabel: cfg.transferLabel || DEFAULT_CONFIG.transferLabel,
-        cashLabel: cfg.cashLabel || DEFAULT_CONFIG.cashLabel,
-        installmentsFreeLabel: cfg.installmentsFreeLabel || DEFAULT_CONFIG.installmentsFreeLabel,
-        installmentsPaidLabel: cfg.installmentsPaidLabel || DEFAULT_CONFIG.installmentsPaidLabel,
-        customMessage: cfg.customMessage || "",
-        installmentPlans: Array.isArray(cfg.installmentPlans) ? cfg.installmentPlans : [],
-        cartProgressBar: { enabled: !!(cfg.cartProgressBar && cfg.cartProgressBar.enabled) },
-        discountThresholdBar: {
-          enabled: !!(cfg.discountThresholdBar && cfg.discountThresholdBar.enabled),
-          minAmount: Math.max(0, Number(cfg.discountThresholdBar && cfg.discountThresholdBar.minAmount) || 0),
-          discountPercent: clampNumber(cfg.discountThresholdBar && cfg.discountThresholdBar.discountPercent, 0, 100, 0),
-        },
-        discountColorEnabled: !!cfg.discountColorEnabled,
-        discountColor: isHexColor(cfg.discountColor) ? cfg.discountColor : DEFAULT_CONFIG.discountColor,
-        blockFontFamily: BLOCK_FONT_FAMILIES.includes(cfg.blockFontFamily) ? cfg.blockFontFamily : DEFAULT_CONFIG.blockFontFamily,
-        blockFontSize: clampNumber(cfg.blockFontSize, 10, 20, DEFAULT_CONFIG.blockFontSize),
-        blockDiscountColor: isHexColor(cfg.blockDiscountColor) ? cfg.blockDiscountColor : DEFAULT_CONFIG.blockDiscountColor,
-        blockDiscountBold: cfg.blockDiscountBold !== false,
-        blockInstallmentsColor: isHexColor(cfg.blockInstallmentsColor) ? cfg.blockInstallmentsColor : DEFAULT_CONFIG.blockInstallmentsColor,
-      };
 
       res.send(buildWidgetScript(store, widgetConfig));
     } catch (error) {
@@ -538,4 +544,4 @@ function buildWidgetScript(store, cfg) {
 `;
 }
 
-module.exports = { registerPriceFinancingRoutes };
+module.exports = { registerPriceFinancingRoutes, toWidgetConfig };

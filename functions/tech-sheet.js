@@ -115,14 +115,20 @@ function buildTechSheetLoader(store, { skuPrefixes = DEFAULT_SKU_PREFIXES, title
 `;
 }
 
+// Config prendida ({ skuPrefixes, title }) o null. La usan el script viejo y NubeSDK.
+async function getTechSheet(db, store) {
+  if (!isAllowedStore(store)) return null;
+  const doc = await db.collection(COLLECTION).doc(String(store)).get();
+  if (!doc.exists || doc.data().enabled !== true) return null;
+  const skuPrefixes = sanitizeSkuPrefixes(doc.data().skuPrefixes);
+  if (!skuPrefixes.length) return null;
+  return { skuPrefixes, title: sanitizeTitle(doc.data().title) };
+}
+
 // Script para pegar al widget de variantes, o "" si esta apagado.
 async function getTechSheetLoader(db, store) {
-  if (!isAllowedStore(store)) return "";
-  const doc = await db.collection(COLLECTION).doc(String(store)).get();
-  if (!doc.exists || doc.data().enabled !== true) return "";
-  const skuPrefixes = sanitizeSkuPrefixes(doc.data().skuPrefixes);
-  if (!skuPrefixes.length) return "";
-  return buildTechSheetLoader(store, { skuPrefixes, title: doc.data().title });
+  const cfg = await getTechSheet(db, store);
+  return cfg ? buildTechSheetLoader(store, cfg) : "";
 }
 
 function registerTechSheetRoutes(app, { db, FieldValue }) {
@@ -175,6 +181,7 @@ function registerTechSheetRoutes(app, { db, FieldValue }) {
 module.exports = {
   buildTechSheetLoader,
   getTechSheetLoader,
+  getTechSheet,
   registerTechSheetRoutes,
   sanitizeTitle,
   DEFAULT_SKU_PREFIXES,
