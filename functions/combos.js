@@ -64,11 +64,12 @@ function isValidComboItem(item) {
 
 function isValidCombo(combo) {
   if (!combo || typeof combo !== "object") return false;
-  const pct = Number(combo.discountPercent);
+  // 0 = combo sin descuento (se muestra y se compra junto). Vacio no es 0.
+  const pct = combo.discountPercent == null || combo.discountPercent === "" ? NaN : Number(combo.discountPercent);
   return (
     typeof combo.id === "string" && combo.id.length > 0 &&
     typeof combo.name === "string" && combo.name.trim().length > 0 &&
-    Number.isFinite(pct) && pct > 0 && pct < 100 &&
+    Number.isFinite(pct) && pct >= 0 && pct < 100 &&
     Array.isArray(combo.items) &&
     combo.items.length >= 1 && combo.items.length <= MAX_ITEMS_PER_COMBO &&
     combo.items.every(isValidComboItem) &&
@@ -165,7 +166,7 @@ function findCombosInCart(cartProducts, combos, groupsByKey) {
   }));
 
   const sorted = (combos || [])
-    .filter((c) => c.active !== false)
+    .filter((c) => c.active !== false && c.discountPercent > 0)
     .slice()
     .sort((a, b) => b.discountPercent - a.discountPercent);
 
@@ -724,7 +725,7 @@ function buildWidgetScript(store, { pagePath = DEFAULT_CONFIG.pagePath } = {}) {
       title.appendChild(more);
     }
     head.appendChild(title);
-    head.appendChild(el('span', 'pn-cb-badge', '-' + combo.discountPercent + '%'));
+    if (combo.discountPercent > 0) head.appendChild(el('span', 'pn-cb-badge', '-' + combo.discountPercent + '%'));
     card.appendChild(head);
 
     var selected = initialSelection(combo);
@@ -743,9 +744,9 @@ function buildWidgetScript(store, { pagePath = DEFAULT_CONFIG.pagePath } = {}) {
 
     var foot = el('div', 'pn-cb-foot');
     var prices = el('div');
-    prices.appendChild(was);
+    if (combo.discountPercent > 0) prices.appendChild(was);
     prices.appendChild(total);
-    prices.appendChild(save);
+    if (combo.discountPercent > 0) prices.appendChild(save);
     var msg = el('p', 'pn-cb-msg');
     foot.appendChild(prices);
     foot.appendChild(addButton('Agregar combo al carrito', function() { return linesFor(combo, selected, 1); }, msg));
@@ -804,7 +805,10 @@ function buildWidgetScript(store, { pagePath = DEFAULT_CONFIG.pagePath } = {}) {
     var hero = el('div', 'pn-cbp-hero');
     hero.appendChild(crumb([{ text: 'Inicio', href: '/' }, { text: title }]));
     hero.appendChild(el('h1', null, title));
-    hero.appendChild(el('p', null, data.pageIntro || 'Armá el conjunto en los colores que quieras y llevátelo con descuento.'));
+    var anyOff = data.combos.some(function(c) { return c.discountPercent > 0; });
+    hero.appendChild(el('p', null, data.pageIntro || (anyOff
+      ? 'Armá el conjunto en los colores que quieras y llevátelo con descuento.'
+      : 'Armá el conjunto en los colores que quieras.')));
     root.appendChild(hero);
 
     if (!data.combos.length) {
@@ -817,7 +821,7 @@ function buildWidgetScript(store, { pagePath = DEFAULT_CONFIG.pagePath } = {}) {
       card.href = comboUrl(combo.slug);
       var img = el('div', 'pn-cbp-img');
       bg(img, combo.images[0]);
-      img.appendChild(el('span', 'pn-cbp-badge', '-' + combo.discountPercent + '%'));
+      if (combo.discountPercent > 0) img.appendChild(el('span', 'pn-cbp-badge', '-' + combo.discountPercent + '%'));
       if (combo.images[1]) { var alt = el('div', 'pn-cbp-img2'); bg(alt, combo.images[1]); img.appendChild(alt); }
       card.appendChild(img);
       card.appendChild(el('h3', null, combo.name));
@@ -836,7 +840,7 @@ function buildWidgetScript(store, { pagePath = DEFAULT_CONFIG.pagePath } = {}) {
     var gal = el('div', 'pn-cbp-gal' + (images.length > 1 ? '' : ' is-single'));
     var main = el('div', 'pn-cbp-main');
     bg(main, images[0]);
-    main.appendChild(el('span', 'pn-cbp-badge', badge));
+    if (badge) main.appendChild(el('span', 'pn-cbp-badge', badge));
     if (images.length > 1) {
       var thumbs = el('div', 'pn-cbp-thumbs');
       images.forEach(function(src, i) {
@@ -862,7 +866,7 @@ function buildWidgetScript(store, { pagePath = DEFAULT_CONFIG.pagePath } = {}) {
     var pageTitle = data.pageTitle || 'Combos';
     document.title = combo.name + ' | ' + document.title;
     var pdp = el('div', 'pn-cbp-pdp');
-    pdp.appendChild(renderGallery(combo.images, '-' + combo.discountPercent + '%'));
+    pdp.appendChild(renderGallery(combo.images, combo.discountPercent > 0 ? '-' + combo.discountPercent + '%' : ''));
 
     var info = el('div', 'pn-cbp-info');
     info.appendChild(crumb([{ text: 'Inicio', href: '/' }, { text: pageTitle, href: PAGE_PATH }, { text: combo.name }]));
@@ -872,8 +876,10 @@ function buildWidgetScript(store, { pagePath = DEFAULT_CONFIG.pagePath } = {}) {
     var was = el('s');
     var pill = el('span', 'pn-cbp-pill');
     big.appendChild(final);
-    big.appendChild(was);
-    big.appendChild(pill);
+    if (combo.discountPercent > 0) {
+      big.appendChild(was);
+      big.appendChild(pill);
+    }
     info.appendChild(big);
     if (combo.shortDescription) info.appendChild(el('p', 'pn-cbp-short', combo.shortDescription));
 
@@ -908,7 +914,7 @@ function buildWidgetScript(store, { pagePath = DEFAULT_CONFIG.pagePath } = {}) {
     buy.appendChild(addButton('Agregar combo al carrito', function() { return linesFor(combo, selected, sets); }, msg));
     info.appendChild(buy);
     info.appendChild(msg);
-    info.appendChild(el('p', 'pn-cbp-note', 'El descuento del combo se aplica en el carrito. Cada pieza se envía con su stock normal.'));
+    info.appendChild(el('p', 'pn-cbp-note', (combo.discountPercent > 0 ? 'El descuento del combo se aplica en el carrito. ' : '') + 'Cada pieza se envía con su stock normal.'));
     pdp.appendChild(info);
     root.appendChild(pdp);
 
@@ -1047,7 +1053,7 @@ function registerCombosRoutes(app, { db, FieldValue, checkStoreActive }) {
     if (invalid) {
       return res.status(400).json({
         success: false,
-        message: `Revisá el combo "${(invalid && invalid.name) || "sin nombre"}": necesita nombre, un descuento entre 1 y 99% y al menos 2 unidades en total.`,
+        message: `Revisá el combo "${(invalid && invalid.name) || "sin nombre"}": necesita nombre, un descuento entre 0 y 99% y al menos 2 unidades en total.`,
       });
     }
     const slugs = assignSlugs(config.combos);

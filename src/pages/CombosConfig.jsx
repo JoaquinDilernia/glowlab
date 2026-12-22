@@ -309,7 +309,7 @@ export default function CombosConfig() {
               <input type="text" className="cb-combo-name" placeholder="Nombre del combo (ej. Comedor Nova)"
                 value={combo.name} onChange={e => updateCombo(combo.id, { name: e.target.value })} />
               <label className="cb-pct">
-                <input type="number" min="1" max="99" value={combo.discountPercent}
+                <input type="number" min="0" max="99" value={combo.discountPercent}
                   onChange={e => updateCombo(combo.id, { discountPercent: Number(e.target.value) })} />
                 <span>% off</span>
               </label>

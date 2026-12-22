@@ -33,8 +33,11 @@ test("isValidCombo - acepta un combo bien formado", () => {
   assert.equal(isValidCombo(comedor), true);
 });
 
-test("isValidCombo - rechaza descuento fuera de rango, sin items o con 1 sola unidad", () => {
-  assert.equal(isValidCombo({ ...comedor, discountPercent: 0 }), false);
+test("isValidCombo - rechaza descuento fuera de rango o vacio (0 vale), sin items o con 1 sola unidad", () => {
+  assert.equal(isValidCombo({ ...comedor, discountPercent: 0 }), true);
+  assert.equal(isValidCombo({ ...comedor, discountPercent: -1 }), false);
+  assert.equal(isValidCombo({ ...comedor, discountPercent: "" }), false);
+  assert.equal(isValidCombo({ ...comedor, discountPercent: null }), false);
   assert.equal(isValidCombo({ ...comedor, discountPercent: 100 }), false);
   assert.equal(isValidCombo({ ...comedor, items: [] }), false);
   assert.equal(isValidCombo({ ...comedor, items: [{ type: "product", productId: "1", quantity: 1 }] }), false);
@@ -279,4 +282,19 @@ test("buildPageCombos - filtra inactivos, ocultos y sin stock y respeta el orden
 test("buildWidgetCombos - incluye el slug para el link a la ficha", () => {
   const combos = buildWidgetCombos("s1", { combos: [{ ...comedor, slug: "comedor" }] }, groupsByKey, pageProducts, {});
   assert.equal(combos[0].slug, "comedor");
+});
+
+test("combo con 0% - no descuenta, no consume unidades de otro ni aparece en el texto, y saca el descuento viejo", () => {
+  const cero = { ...comedor, id: "c0", name: "Comedor sin descuento", discountPercent: 0 };
+  const par = { id: "c2", name: "Par de sillas", active: true, discountPercent: 20, items: [{ type: "group", groupKey: "SILLA", quantity: 2 }] };
+  const cart = [line(1, "m1", 1000, 1), line(2, "s1", 100, 4)];
+  const r = findCombosInCart(cart, [cero, par], groupsByKey);
+  assert.deepEqual(r.applied.map((a) => a.name), ["Par de sillas"]);
+  assert.equal(r.totalDiscount, 80);
+  const out = buildCallbackResponse(
+    { execution_tier: "cross_items", promotions: [{ id: "promo-1" }], products: cart },
+    { config: { promotionId: "promo-1", enabled: true, combos: [cero] }, groupsByKey }
+  );
+  assert.equal(out.body.commands[0].command, "remove_discount");
+  assert.equal(sanitizeCombo(cero).discountPercent, 0);
 });
