@@ -31,6 +31,25 @@ function classifyLocation(completeName) {
   return null;
 }
 
+// Muebles (sillas, mesas, sillones...): en el local solo importa si estan exhibidos.
+// En Odoo son la categoria "All / Biblia/ MUEBLES / ..." y todos sus SKU empiezan con M.
+function isFurniture(product) {
+  const categ = product && Array.isArray(product.categ_id) ? String(product.categ_id[1]) : "";
+  return categ.split("/").some((p) => p.trim().toUpperCase() === "MUEBLES");
+}
+
+// Que se le dice al cliente:
+//   muebles -> display (exhibido) | not_shown (no exhibido); el stock guardado no cuenta.
+//   resto   -> in | low | ask | display | out
+// "ask" = queda 1 sola: en los conteos de nov-2026 (LL y BL), de los articulos con 1
+// unidad en Odoo cerca de la mitad no estaba en el local, asi que no se promete.
+function rowStatus(row, lowThreshold = 5) {
+  if (row.furniture) return row.exhibitedQty > 0 ? "display" : "not_shown";
+  if (row.stockQty === 1) return "ask";
+  if (row.stockQty > 1) return row.stockQty < lowThreshold ? "low" : "in";
+  return row.exhibitedQty > 0 ? "display" : "out";
+}
+
 // quants de stock.quant (location_id = [id, "BL/Stock"]) -> por local
 function summarizeQuants(quants, locales = LOCALES) {
   const out = locales.map((l) => ({ warehouse: l.name, code: l.code, stockQty: 0, exhibitedQty: 0 }));
@@ -41,8 +60,10 @@ function summarizeQuants(quants, locales = LOCALES) {
     const row = byCode.get(loc.code);
     if (!row) continue;
     const qty = Number(q.quantity) || 0;
-    if (loc.kind === "stock") row.stockQty += Math.max(0, qty - (Number(q.reserved_quantity) || 0));
-    else row.exhibitedQty += Math.max(0, qty);
+    // Lo reservado ya esta vendido o por salir (ej. a Fallados), tambien en exhibicion.
+    const free = Math.max(0, qty - (Number(q.reserved_quantity) || 0));
+    if (loc.kind === "stock") row.stockQty += free;
+    else row.exhibitedQty += free;
   }
   return out.map((r) => ({
     ...r,
@@ -107,7 +128,7 @@ function createOdooClient({ url, db, login, password, fetchImpl = fetch }) {
 }
 
 async function getLocalStock(client, sku, locales = LOCALES) {
-  const prods = await client.searchRead("product.product", [["default_code", "=", sku]], ["id"], 20);
+  const prods = await client.searchRead("product.product", [["default_code", "=", sku]], ["id", "categ_id"], 20);
   if (!prods.length) return summarizeQuants([], locales);
   const codes = locales.map((l) => l.code + "/");
   const quants = await client.searchRead(
@@ -116,7 +137,9 @@ async function getLocalStock(client, sku, locales = LOCALES) {
     ["location_id", "quantity", "reserved_quantity"],
     500
   );
-  return summarizeQuants(quants.filter((q) => codes.some((c) => String(q.location_id && q.location_id[1]).startsWith(c))), locales);
+  const furniture = prods.some(isFurniture);
+  return summarizeQuants(quants.filter((q) => codes.some((c) => String(q.location_id && q.location_id[1]).startsWith(c))), locales)
+    .map((r) => ({ ...r, furniture }));
 }
 
 function odooConfigFromEnv(env = process.env) {
@@ -128,6 +151,8 @@ function odooConfigFromEnv(env = process.env) {
 module.exports = {
   LOCALES,
   classifyLocation,
+  isFurniture,
+  rowStatus,
   summarizeQuants,
   createOdooClient,
   getLocalStock,

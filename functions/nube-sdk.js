@@ -155,6 +155,7 @@ const LOCAL_STOCK_DEFAULTS = {
   displayOnlyText: "Disponible para ver en el local pero no hay stock para llevárselo en el momento. Se puede comprar y coordinar el envío.",
   displayOnlyExhibitedLabel: "Exhibido",
   displayOnlyNotExhibitedLabel: "No exhibido",
+  askLabel: "Consultar",
 };
 
 function publicLocalStock(cfg) {

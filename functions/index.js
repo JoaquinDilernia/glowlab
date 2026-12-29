@@ -16510,7 +16510,10 @@ async function fetchOdooStock(sku) {
       return data;
     } catch (e) {
       _localStockOdooStatus = 'error: ' + String(e.message).slice(0, 120);
-      console.error('[LocalStock] Odoo directo fallo, uso la API vieja:', e.message);
+      // La API vieja suma exhibicion y "Alcorta en Rolon": mejor avisar que no se
+      // pudo consultar que mostrar stock que no esta en el local.
+      console.error('[LocalStock] Odoo directo fallo:', e.message);
+      throw e;
     }
   }
 
@@ -16587,6 +16590,9 @@ app.get("/api/odoo-stock", async (req, res) => {
         allowedNames.some(name => s.warehouse.toLowerCase().includes(name.toLowerCase()))
       );
     }
+
+    const lowThreshold = typeof config.lowThreshold === 'number' ? config.lowThreshold : LOCAL_STOCK_LOW_THRESHOLD;
+    filtered = filtered.map(s => s.byLocation ? { ...s, status: localStockOdoo.rowStatus(s, lowThreshold) } : s);
 
     res.set('Cache-Control', 'public, max-age=120, s-maxage=120');
     res.json({
@@ -16672,6 +16678,7 @@ app.get("/api/local-stock-widget.js", async (req, res) => {
       inStockLabel: cfg.inStockLabel || 'Disponible',
       lowStockLabel: cfg.lowStockLabel || 'Quedan pocos',
       outOfStockLabel: cfg.outOfStockLabel || 'No disponible',
+      askLabel: cfg.askLabel || 'Consultar',
       lowThreshold: typeof cfg.lowThreshold === 'number' ? cfg.lowThreshold : LOCAL_STOCK_LOW_THRESHOLD,
       disclaimer: cfg.disclaimer || 'El stock puede variar por las ventas del local.',
       primaryColor: cfg.primaryColor || '#353434',
@@ -16917,9 +16924,30 @@ app.get("/api/local-stock-widget.js", async (req, res) => {
     document.head.appendChild(s);
   }
 
+  // Variante elegida segun los botones o selects del tema (no hay input variant_id).
+  function selectedVariant() {
+    var variants = (window.LS && window.LS.variants) || [];
+    var root = document.getElementById('single-product');
+    if (!root || variants.length < 2) return null;
+    var picked = {}, any = false;
+    root.querySelectorAll('.js-product-variants .js-variant-button.selected[data-variation-id]').forEach(function(b) {
+      picked['option' + b.getAttribute('data-variation-id')] = b.getAttribute('data-option'); any = true;
+    });
+    if (!any) root.querySelectorAll('.js-product-variants select[name^="variation["]').forEach(function(s) {
+      picked['option' + s.name.replace('variation[', '').replace(']', '')] = s.value; any = true;
+    });
+    if (!any) return null;
+    return variants.find(function(v) {
+      return Object.keys(picked).every(function(k) { return String(v[k]) === String(picked[k]); });
+    }) || null;
+  }
+
   // Detectar SKU del producto
   function detectSku() {
     try {
+      var chosen = selectedVariant();
+      if (chosen && chosen.sku) return chosen.sku;
+
       // 1. Variante seleccionada en el form (lo m�s preciso)
       var formVariantId = null;
       var vInput = document.querySelector('input[name="variant_id"], select[name="variant_id"]');
@@ -17093,10 +17121,10 @@ app.get("/api/local-stock-widget.js", async (req, res) => {
       (stock || []).forEach(function(s) {
         if (!hit && s.warehouse.toLowerCase().indexOf(name.toLowerCase()) !== -1) hit = s;
       });
-      return { name: name, stock: hit ? hit.stockQty : 0, shown: hit ? hit.exhibitedQty : 0 };
+      return { name: name, status: hit ? hit.status : 'out' };
     });
-    var anyStock = rows.some(function(r) { return r.stock > 0; });
-    var anyShown = rows.some(function(r) { return r.shown > 0; });
+    var anyStock = rows.some(function(r) { return r.status === 'in' || r.status === 'low' || r.status === 'ask'; });
+    var anyShown = rows.some(function(r) { return r.status === 'display'; });
 
     var bannerHtml = '';
     if (!anyStock && anyShown) {
@@ -17113,22 +17141,18 @@ app.get("/api/local-stock-widget.js", async (req, res) => {
 
     var listHtml = '<ul class="pnls-list">';
     rows.forEach(function(r) {
-      var status, label, icon, note = '';
-      if (r.stock > 0) {
-        status = classifyStock(r.stock);
-        label = labelForStatus(status);
-        icon = iconForStatus(status);
-        note = r.shown > 0 ? 'Para llevar y en exhibici\u00f3n' : 'Para llevar en el momento';
-      } else if (r.shown > 0) {
-        status = 'display';
+      var status = r.status, label = labelForStatus(status), icon = iconForStatus(status), note = 'Sucursal Altorancho';
+      if (status === 'ask') {
+        status = 'low';
+        label = CFG.askLabel;
+        icon = ICON_INFO;
+        note = '\u00daltima unidad: confirm\u00e1 con el local antes de ir';
+      } else if (status === 'display') {
         label = CFG.displayOnlyExhibitedLabel;
         icon = ICON_INFO;
-        note = 'Se puede ver en el local';
-      } else {
+      } else if (status === 'not_shown') {
         status = 'out';
-        label = CFG.outOfStockLabel;
-        icon = ICON_X;
-        note = 'Sucursal Altorancho';
+        label = CFG.displayOnlyNotExhibitedLabel;
       }
       listHtml += '<li class="pnls-item pnls-item--' + status + '">';
       listHtml +=   '<div class="pnls-item__left">';

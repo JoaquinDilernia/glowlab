@@ -11,11 +11,12 @@ export function stockRows(C, stock, sku) {
 	const LABEL = { in: C.inStockLabel, low: C.lowStockLabel, out: C.outOfStockLabel };
 	if ((stock || []).some((s) => s.byLocation)) {
 		const rows = C.allowedWarehouses.map((name) => {
-			const hit = find(name)[0] || {};
-			const take = hit.stockQty || 0, shown = hit.exhibitedQty || 0;
-			if (take > 0) return { name, status: level(take), label: LABEL[level(take)], note: shown > 0 ? "Para llevar y en exhibición" : "Para llevar en el momento" };
-			if (shown > 0) return { name, status: "display", label: C.displayOnlyExhibitedLabel, note: "Se puede ver en el local" };
-			return { name, status: "out", label: C.outOfStockLabel, note: "Sucursal Altorancho" };
+			// El backend decide el estado (functions/local-stock.js, rowStatus).
+			const status = find(name)[0]?.status || "out", note = "Sucursal Altorancho";
+			if (status === "ask") return { name, status: "low", label: C.askLabel || "Consultar", note: "Última unidad: confirmá con el local antes de ir" };
+			if (status === "display") return { name, status, label: C.displayOnlyExhibitedLabel, note };
+			if (status === "not_shown") return { name, status: "out", label: C.displayOnlyNotExhibitedLabel, note };
+			return { name, status, label: LABEL[status], note };
 		});
 		return { rows, displayOnly: rows.some((r) => r.status === "display") && !rows.some((r) => r.status === "in" || r.status === "low") };
 	}

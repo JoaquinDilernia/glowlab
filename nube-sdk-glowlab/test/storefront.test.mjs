@@ -78,7 +78,7 @@ async function open(page, only) {
 			: u.includes("variant-groups-data") ? { 1: { siblings: [{ active: true, colors: ["#ffffff"] }, { url: "/p/2", colors: ["#000000", "#ff0000"], colorName: "Negro" }] } }
 			: u.includes("search-query") ? { products: [{ name: "Silla", price: 1000, url: "/silla" }], hasMore: true }
 			: u.includes("/spin") ? { success: true, prize: { label: "10%" }, prizeIndex: 0, couponCode: "GANASTE", expirationMinutes: 15 }
-			: u.includes("odoo-stock") ? { success: true, stock: [{ warehouse: "Belgrano", byLocation: true, stockQty: 9, exhibitedQty: 1 }] } : { success: true };
+			: u.includes("odoo-stock") ? { success: true, stock: [{ warehouse: "Belgrano", byLocation: true, stockQty: 9, exhibitedQty: 1, status: "in" }, { warehouse: "Las Lomas", byLocation: true, status: "not_shown" }, { warehouse: "Alcorta", byLocation: true, status: "ask" }] } : { success: true };
 		return { ok: true, json: async () => json };
 	};
 	await App(s.nube);
@@ -125,7 +125,7 @@ test("ficha: variantes, stock en locales, ficha tecnica y precio de la variante 
 	assert.match(decodeURIComponent(find(s.slots.corner_bottom_right, "gl-wa-b").href), /Producto 1/);
 	await find(s.slots.after_product_detail_price, "gl-ls-t").onClick();
 	await wait(20);
-	assert.match(text(s.slots.modal_content), /Belgrano Para llevar y en exhibición Disponible/);
+	assert.match(text(s.slots.modal_content), /Belgrano Sucursal Altorancho Disponible Las Lomas Sucursal Altorancho No exhibido Alcorta Última unidad: confirmá con el local antes de ir Consultar/);
 	assert.ok(s.calls.some((c) => /sku=MSI044-2/.test(c[1])));
 	find(s.slots.before_product_description, "gl-ts-b").onClick();
 	await wait(20);

@@ -37,6 +37,29 @@ test("lo reservado no se puede llevar", () => {
   assert.equal(bl.stockQty, 1);
 });
 
+test("lo exhibido que ya esta reservado no cuenta", () => {
+  const [bl] = ls.summarizeQuants([q("BL/Exhibicion", 1, 1)]);
+  assert.equal(bl.exhibitedQty, 0);
+});
+
+test("muebles: solo exhibido o no exhibido, aunque haya stock", () => {
+  assert.equal(ls.isFurniture({ categ_id: [1, "All / Biblia/ MUEBLES / SILLAS / SILLA"] }), true);
+  assert.equal(ls.isFurniture({ categ_id: [1, "All / Biblia/ ILUMINACION / PIE / LAMPARA DE PIE"] }), false);
+  assert.equal(ls.isFurniture({ categ_id: false }), false);
+  assert.equal(ls.rowStatus({ furniture: true, stockQty: 8, exhibitedQty: 0 }), "not_shown");
+  assert.equal(ls.rowStatus({ furniture: true, stockQty: 0, exhibitedQty: 1 }), "display");
+});
+
+test("resto: con 1 unidad se consulta, no se promete", () => {
+  const st = (stockQty, exhibitedQty = 0) => ls.rowStatus({ stockQty, exhibitedQty }, 5);
+  assert.deepEqual([st(0), st(0, 1), st(1, 1), st(2), st(4), st(5)], ["out", "display", "ask", "low", "low", "in"]);
+});
+
+test("getLocalStock marca los muebles", async () => {
+  const client = { searchRead: async (m) => m === "product.product" ? [{ id: 1, categ_id: [1, "All / Biblia/ MUEBLES / SILLAS / SILLA"] }] : [q("LL/Stock", 4)] };
+  assert.ok((await ls.getLocalStock(client, "MSI022NE")).every((r) => r.furniture === true));
+});
+
 test("getLocalStock consulta producto y quants", async () => {
   const calls = [];
   const client = {
